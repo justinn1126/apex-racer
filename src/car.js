@@ -42,8 +42,14 @@ export class Car {
   }
   update(dt, track, c, t) {
     const wet = track.def.wet;
-    const baseGrip = this.spec.grip * (1 - wet * .34);
     const speed = Math.abs(this.v);
+    // Tire grip now responds to temperature as well as track moisture.
+    // The useful operating window is broad enough to remain playable, but
+    // sustained sliding and heavy braking can move the tires away from it.
+    const tireTemp = this.tyreTemp || 72;
+    const thermalGrip = 1 - Math.min(.22, Math.abs(tireTemp - 82) / 150);
+    const brakeFade = 1 - Math.min(.12, Math.max(0, (this.brakeHeat || 0) - 1.2) * .045);
+    const baseGrip = this.spec.grip * (1 - wet * .34) * thermalGrip * brakeFade;
     const drifting = !!c.drift && speed > 18 && Math.abs(c.steer) > .2;
     this.boosting = !!c.nitro && this.nitro > .02 && speed > 5;
     const top = this.spec.top * (this.boosting ? 1.2 : 1);
@@ -76,8 +82,8 @@ export class Car {
     this.heading -= yawRate * dt * Math.sign(this.v || 1);
     this.tyreSlip = slip;
     this.engineLoad = throttle;
-    this.brakeHeat = Math.max(0, (this.brakeHeat || 0) + brake * speed * dt * .018 - dt * .12);
-    this.tyreTemp = Math.max(20, Math.min(115, (this.tyreTemp || 72) + (slip * 13 + brake * speed * .025 - 2.2) * dt));
+    this.brakeHeat = Math.max(0, Math.min(4, (this.brakeHeat || 0) + brake * speed * dt * .018 - dt * (.12 + (this.brakeHeat || 0) * .035)));
+    this.tyreTemp = Math.max(20, Math.min(115, tireTemp + (slip * 13 + brake * speed * .025 + speed * .0007 - 2.2) * dt));
     this.nitro = Math.max(0, Math.min(1, this.nitro + (this.boosting ? -.32 : drifting ? .16 : .012) * dt));
     const fx = Math.sin(this.heading), fz = Math.cos(this.heading);
     this.pos.x += (fx * this.v + fz * this.lat) * dt;
@@ -102,7 +108,11 @@ export class Car {
     // Visuals
     const m = this.mesh, u = m.userData;
     m.position.copy(this.pos); m.rotation.set(-Math.atan(s.slope) * Math.cos(this.heading - Math.atan2(s.dir.x, s.dir.z)), this.heading + this.lat * .02, 0, 'YXZ');
-    u.body.rotation.set(-longitudinal * .0018, 0, this.steer * Math.min(1, Math.abs(this.v) / 40) * .045); u.body.position.y = Math.sin(t * 34 + this.wobble) * this.v * .00018;
+    const lateralLoad = Math.max(-1, Math.min(1, this.lat / Math.max(12, speed * .42)));
+    // Chassis pitch and roll communicate braking, acceleration and cornering.
+    u.body.rotation.set(-longitudinal * .0018, 0, -lateralLoad * Math.min(1, speed / 38) * .075 + this.steer * Math.min(1, speed / 40) * .018);
+    const suspensionTravel = Math.sin(t * (8 + speed * .08) + this.wobble) * .018 + Math.min(.035, Math.abs(longitudinal) * .0012);
+    u.body.position.y = suspensionTravel;
     u.wheels.forEach((w, i) => { w.spin.rotation.x += this.v * dt / .44; if (i < 2) w.pivot.rotation.y = -this.steer * .4; });
     u.tail.emissiveIntensity = brake > .05 ? 2.5 + brake * 3.5 : .8;
     u.flames.forEach(f => { f.visible = this.boosting; f.scale.y = .7 + Math.random() * .6; });
