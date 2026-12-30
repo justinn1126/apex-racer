@@ -1,6 +1,7 @@
 // Car model, shared physics and the computer drivers.
 import * as THREE from 'three';
 import { HALF, N } from './tracks.js';
+import { simulate, createState, DRIVETRAINS, PARTS } from './sim.js';
 const V = THREE.Vector3;
 export function carModel(color) {
   const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
@@ -18,7 +19,7 @@ export function carModel(color) {
   shell([[-1.35, 1], [-.75, 1.42], [.15, 1.42], [.9, .95]], 1.35, glass);
   shell([[-.72, 1.41], [.12, 1.41], [.02, 1.48], [-.62, 1.48]], 1.25, paint);
   const add = (geo, mat, x, y, z, p = body) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; p.add(m); return m; };
-  add(new THREE.BoxGeometry(2, .08, .45), paint, 0, 1.32, -2.05); for (const s of [-.7, .7]) add(new THREE.BoxGeometry(.08, .3, .2), dark, s, 1.14, -2.05);
+  const spoiler = add(new THREE.BoxGeometry(2, .08, .45), paint, 0, 1.32, -2.05); for (const s of [-.7, .7]) add(new THREE.BoxGeometry(.08, .3, .2), dark, s, 1.14, -2.05);
   add(new THREE.BoxGeometry(2, .14, 4.2), dark, 0, .36, 0);
   const lamp = new THREE.MeshBasicMaterial({ color: 0xfff3d0 }), tail = new THREE.MeshStandardMaterial({ color: 0x550000, emissive: 0xff1205, emissiveIntensity: .8 });
   for (const s of [-.62, .62]) { add(new THREE.BoxGeometry(.38, .12, .08), lamp, s, .72, 2.34); add(new THREE.BoxGeometry(.5, .12, .08), tail, s, .84, -2.36); }
@@ -29,7 +30,7 @@ export function carModel(color) {
     add(tyre, dark, 0, 0, 0, spin); add(rim, chrome, 0, 0, 0, spin); add(new THREE.BoxGeometry(.42, .08, .5), dark, 0, 0, 0, spin); return { pivot, spin };
   });
   const flames = [-.45, .45].map(x => { const f = add(new THREE.ConeGeometry(.13, 1.1, 10), new THREE.MeshBasicMaterial({ color: 0x55bbff, transparent: true, opacity: .85, blending: THREE.AdditiveBlending }), x, .55, -2.9); f.rotation.x = -Math.PI / 2; f.visible = false; return f; });
-  g.userData = { body, wheels, tail, flames };
+  g.userData = { body, wheels, tail, flames, spoiler };
   return g;
 }
 export class Car {
@@ -40,7 +41,14 @@ export class Car {
     const s = track.samples[idx];
     this.pos.copy(s.p).addScaledVector(s.side, offset); this.heading = Math.atan2(s.dir.x, s.dir.z); this.idx = idx; this.v = this.lat = 0;
   }
+  // Switch this car to the full driving simulation.
+  useSim(kind, setup, aids) {
+    Object.assign(this, { sim: createState(), mech: DRIVETRAINS[kind], setup, aids });
+    const u = this.mesh.userData, ride = PARTS.suspension[setup.suspension].ride;
+    u.ride = ride; u.spoiler.scale.set(1, 1, { Low: .5, Medium: 1, High: 1.8 }[setup.aero]); u.spoiler.position.y = setup.aero === 'High' ? 1.45 : 1.32;
+  }
   update(dt, track, c, t) {
+    if (this.sim) return this.updateSim(dt, track, c, t);
     const wet = track.def.wet, grip = this.spec.grip * (1 - wet * .2);
     const drifting = c.drift && this.v > 18 && Math.abs(c.steer) > .2;
     this.boosting = c.nitro && this.nitro > .02 && this.v > 5;
@@ -58,6 +66,21 @@ export class Car {
     this.lat += ((drifting ? -this.steer * this.v * .32 : 0) - this.lat) * Math.min(1, dt * (drifting ? 3 : 7 * grip));
     const fx = Math.sin(this.heading), fz = Math.cos(this.heading);
     this.pos.x += (fx * this.v + fz * this.lat) * dt; this.pos.z += (fz * this.v - fx * this.lat) * dt;
+    this.settle(dt, track, c, t, a, drifting ? .12 : c.brake && this.v > 25 ? .08 : 0, this.steer * Math.min(1, this.v / 40) * .045);
+  }
+  updateSim(dt, track, c, t) {
+    const s = track.samples[this.idx], off = Math.abs((this.pos.x - s.p.x) * s.side.x + (this.pos.z - s.p.z) * s.side.z);
+    this.steer += (c.steer - this.steer) * Math.min(1, dt * (Math.abs(c.steer) < Math.abs(this.steer) ? 10 : 6));
+    this.boosting = c.nitro && this.nitro > .02 && this.v > 5;
+    simulate(dt, this, this.sim, this.mech, this.setup, { wet: track.def.wet, grass: off > HALF + 1.4, slope: s.slope }, { ...c, steer: this.steer, handbrake: c.drift, nitro: this.boosting }, this.aids);
+    this.nitro = Math.max(0, Math.min(1, this.nitro + (this.boosting ? -.32 : this.sim.slip > .15 ? .18 : .025) * dt));
+    const fx = Math.sin(this.heading), fz = Math.cos(this.heading);
+    this.pos.x += (fx * this.v + fz * this.lat) * dt; this.pos.z += (fz * this.v - fx * this.lat) * dt;
+    const susp = PARTS.suspension[this.setup.suspension];
+    this.settle(dt, track, c, t, this.sim.ax, Math.max(0, this.sim.slip - .09) * .9, -this.sim.ay * .0045 * susp.roll);
+  }
+  // Road lookup, barriers and visuals shared by both handling models.
+  settle(dt, track, c, t, a, skid, lean) {
     // Find the nearest stretch of road, searching only around the last one.
     let best = this.idx, bd = Infinity;
     for (let k = -8; k <= 14; k++) { const i = (this.idx + k + N) % N, d = (track.samples[i].p.x - this.pos.x) ** 2 + (track.samples[i].p.z - this.pos.z) ** 2; if (d < bd) { bd = d; best = i; } }
@@ -69,16 +92,17 @@ export class Car {
     if (Math.abs(off) > limit) { // barrier: push back, scrub speed and turn along the wall
       const over = off - Math.sign(off) * limit; this.pos.x -= s.side.x * over; this.pos.z -= s.side.z * over;
       const want = Math.atan2(s.dir.x, s.dir.z), d = Math.atan2(Math.sin(want - this.heading), Math.cos(want - this.heading));
+      if (this.sim) this.sim.r *= .6;
       this.bump = Math.abs(Math.sin(d)) * Math.abs(this.v) / 60; this.v *= 1 - Math.min(.3, this.bump * .6); this.lat *= -.3;
       if (Math.abs(d) < Math.PI / 2) this.heading += d * .25;
     }
     this.pos.y = s.p.y + s.slope * along;
     this.progress = this.lap * N + best + along / track.step;
-    this.skid = drifting ? .12 : c.brake && this.v > 25 ? .08 : 0;
+    this.skid = skid;
     // Visuals
     const m = this.mesh, u = m.userData;
     m.position.copy(this.pos); m.rotation.set(-Math.atan(s.slope) * Math.cos(this.heading - Math.atan2(s.dir.x, s.dir.z)), this.heading + this.lat * .02, 0, 'YXZ');
-    u.body.rotation.set(-a * .0022, 0, this.steer * Math.min(1, this.v / 40) * .045); u.body.position.y = Math.sin(t * 34 + this.wobble) * this.v * .00018;
+    u.body.rotation.set(-a * .0022, 0, lean); u.body.position.y = (u.ride || 0) + Math.sin(t * 34 + this.wobble) * this.v * .00018;
     u.wheels.forEach((w, i) => { w.spin.rotation.x += this.v * dt / .44; if (i < 2) w.pivot.rotation.y = -this.steer * .4; });
     u.tail.emissiveIntensity = c.brake ? 5 : .8;
     u.flames.forEach(f => { f.visible = this.boosting; f.scale.y = .7 + Math.random() * .6; });
@@ -91,8 +115,10 @@ export class Car {
     line = Math.max(-7, Math.min(7, line));
     const tx = target.p.x + target.side.x * line, tz = target.p.z + target.side.z * line;
     let d = Math.atan2(tx - this.pos.x, tz - this.pos.z) - this.heading; d = Math.atan2(Math.sin(d), Math.cos(d));
+    // Rivals corner and brake within what the player's chosen handling allows.
+    const real = !!player.sim, lat = real ? 9 * (1 - track.def.wet * .5) : 26 * (1 - track.def.wet * .2), decel = real ? 7 * (1 - track.def.wet * .4) : 22;
     let limit = this.spec.top;
-    for (let k = 2; k < 60; k += 3) { const c = Math.abs(s[(this.idx + k) % N].curve); if (c > .002) limit = Math.min(limit, Math.sqrt(26 * this.spec.grip * (1 - track.def.wet * .2) / c + 2 * 22 * k * track.step)); }
+    for (let k = 2; k < 60; k += 3) { const c = Math.abs(s[(this.idx + k) % N].curve); if (c > .002) limit = Math.min(limit, Math.sqrt(lat * this.spec.grip / c + 2 * decel * k * track.step)); }
     const gap = (player.progress - this.progress) * track.step;
     limit *= skill * (1 + Math.max(-.07, Math.min(.07, gap / 1500)));
     return { steer: Math.max(-1, Math.min(1, -d * 2.6)), gas: this.v < limit ? 1 : 0, brake: this.v > limit + 4 ? 1 : 0, drift: false, nitro: gap > 40 && Math.abs(s[this.idx].curve) < .003 };

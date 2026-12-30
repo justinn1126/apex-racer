@@ -2,7 +2,7 @@
 export const input = { steer: 0, gas: 0, brake: 0, drift: false, nitro: false, hit: {} };
 const keys = {}, touch = {};
 let prev = [];
-const NAV = { Escape: 'pause', KeyP: 'pause', ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', Enter: 'ok', KeyC: 'camera', KeyR: 'reset' };
+const NAV = { Escape: 'pause', KeyP: 'pause', ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', Enter: 'ok', KeyC: 'camera', KeyR: 'reset', KeyE: 'shiftUp', KeyQ: 'shiftDown', KeyL: 'lights' };
 addEventListener('keydown', e => {
   if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
   keys[e.code] = true;
@@ -25,8 +25,8 @@ export function poll() {
     const down = pad.buttons.map(b => b.pressed), edge = i => down[i] && !prev[i];
     const x = pad.axes[0]; if (Math.abs(x) > .12) steer += Math.sign(x) * (Math.abs(x) - .12) / .88;
     gas = Math.max(gas, pad.buttons[7]?.value || 0); brake = Math.max(brake, pad.buttons[6]?.value || 0);
-    drift ||= !!down[0] || !!down[2]; nitro ||= !!down[1] || !!down[5];
-    for (const [i, n] of [[0, 'ok'], [1, 'back'], [3, 'camera'], [8, 'reset'], [9, 'pause'], [12, 'up'], [13, 'down']]) if (edge(i)) input.hit[n] = true;
+    drift ||= !!down[0] || !!down[2]; nitro ||= !!down[1];
+    for (const [i, n] of [[0, 'ok'], [1, 'back'], [3, 'camera'], [8, 'reset'], [9, 'pause'], [5, 'shiftUp'], [4, 'shiftDown'], [14, 'lights'], [12, 'up'], [13, 'down']]) if (edge(i)) input.hit[n] = true;
     prev = down;
   }
   Object.assign(input, { steer: Math.max(-1, Math.min(1, steer)), gas, brake, drift, nitro });

@@ -1,6 +1,7 @@
 // All menus: main, race setup, garage, settings, help, pause and results.
 import { save, persist, CARS, COLORS } from './save.js';
 import { TRACKS } from './tracks.js';
+import { PARTS, DRIVETRAINS } from './sim.js';
 import { init as audioInit, volume } from './audio.js';
 const el = document.getElementById('menu');
 let sel = 0, hooks, back = null;
@@ -27,7 +28,7 @@ export const menu = {
   main() {
     show('APEX RACER', `Championship points: ${save.points}`, [
       ['Championship', go(() => hooks.championship())], ['Quick Race', go(menu.tracks)], ['Time Trial', go(() => menu.tracks(true))],
-      ['Garage', go(menu.garage)], ['Settings', go(() => menu.settings(menu.main))], ['How to Play', go(menu.help)]]);
+      ['Garage', go(menu.garage)], ['Tuning', go(menu.tuning)], ['Settings', go(() => menu.settings(menu.main))], ['How to Play', go(menu.help)]]);
   },
   tracks(trial) {
     show(trial ? 'TIME TRIAL' : 'QUICK RACE', trial ? 'Race the clock and your own ghost.' : '', [
@@ -36,18 +37,27 @@ export const menu = {
   garage() {
     const redraw = fn => () => { const s = sel; fn(); persist(); menu.garage(); sel = s; mark(); };
     const c = CARS[save.car];
-    show('GARAGE', `${c.name}: top speed ${Math.round(c.top * 3.6)} km/h · acceleration ${c.accel} · grip ${Math.round(c.grip * 100)}`, [
+    show('GARAGE', `${c.name}: ${DRIVETRAINS[save.car].drive}, ${DRIVETRAINS[save.car].aspiration.toLowerCase()} ${DRIVETRAINS[save.car].cyl}-cylinder, ${DRIVETRAINS[save.car].mass} kg, ${DRIVETRAINS[save.car].torque} Nm`, [
       ...CARS.map((k, i) => [save.points >= k.unlock ? `${k.name}${save.car === i ? '  ✓' : ''}` : `${k.name} (needs ${k.unlock} points)`, redraw(() => save.car = i), save.points < k.unlock]),
       [`Paint: ${COLORS[save.color][0]}`, redraw(() => save.color = (save.color + 1) % COLORS.length)], ['Back', go(menu.main)]], menu.main);
   },
+  tuning() {
+    const items = Object.entries(PARTS).map(([part, options]) => [`${part[0].toUpperCase() + part.slice(1)}: ${save.setup[part]}`, () => {
+      const list = Object.keys(options); save.setup[part] = list[(list.indexOf(save.setup[part]) + 1) % list.length]; persist(); const s = sel; menu.tuning(); sel = s; mark();
+    }]);
+    show('TUNING', 'Applies to Sim handling. Sport tyres grip best when dry, Rain tyres in the wet.\nStiff suspension rolls less. More aero grips at speed but adds drag.', [...items, ['Back', go(menu.main)]], menu.main);
+  },
   settings(ret) {
     const cycle = (key, list) => () => { save[key] = list[(list.indexOf(save[key]) + 1) % list.length]; persist(); volume(); hooks.apply(); const s = sel; menu.settings(ret); sel = s; mark(); };
-    show('SETTINGS', '', [
+    const flag = (label, key) => [`${label}: ${save[key] ? 'On' : 'Off'}`, cycle(key, [false, true])];
+    show('SETTINGS', 'Handling and gearbox changes apply from the next race.', [
+      [`Handling: ${save.handling}`, cycle('handling', ['Sim', 'Arcade'])], [`Gearbox: ${save.gearbox}`, cycle('gearbox', ['Automatic', 'Manual'])],
+      flag('Traction control', 'tc'), flag('ABS', 'abs'), flag('Stability control', 'stability'),
       [`Graphics: ${save.quality}`, cycle('quality', ['Low', 'Medium', 'High'])], [`Difficulty: ${save.difficulty}`, cycle('difficulty', ['Easy', 'Normal', 'Hard'])],
       [`Laps: ${save.laps}`, cycle('laps', [2, 3, 5])], [`Volume: ${save.volume}%`, cycle('volume', [0, 30, 70, 100])], [`Music: ${save.music}%`, cycle('music', [0, 25, 50, 80])], ['Back', go(ret)]], ret);
   },
   help() {
-    show('HOW TO PLAY', 'Drift through corners to charge nitro, then burn it on the straights.\n\nXBOX: left stick steer · RT gas · LT brake · A or X drift · B or RB nitro · Y camera · View reset · Menu pause\n\nKEYBOARD: arrows or WASD drive · Space drift · Shift nitro · C camera · R reset · P pause\n\nTOUCH: on-screen buttons', [['Back', go(menu.main)]], menu.main);
+    show('HOW TO PLAY', 'Drift through corners to charge nitro, then burn it on the straights.\n\nXBOX: left stick steer · RT gas · LT brake · A or X handbrake · B nitro · LB/RB gears (manual) · D-pad left lights · Y camera · View reset · Menu pause\n\nKEYBOARD: arrows or WASD drive · Space handbrake · Shift nitro · Q/E gears (manual) · L lights · C camera · R reset · P pause\n\nTOUCH: on-screen buttons', [['Back', go(menu.main)]], menu.main);
   },
   pause() { show('PAUSED', '', [['Resume', hooks.resume], ['Restart', hooks.restart], ['Settings', go(() => menu.settings(menu.pause))], ['Quit', go(hooks.quit)]], hooks.resume); },
   results(title, text, next) { sel = 0; show(title, text, [...(next ? [next] : []), ['Race Again', hooks.restart], ['Main Menu', go(hooks.quit)]]); }
