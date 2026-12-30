@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Apex Racer</title>
+<meta name="claude:search" content="Apex Racer is a 3D arcade racing game with three circuits, five computer rivals, drifting, nitro, a championship and ghost laps. It works with Xbox controller, keyboard or touch.">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="hud" hidden>
+  <div id="pos"></div><div id="lap"></div><canvas id="mini" width="160" height="160"></canvas>
+  <div id="speed"></div><div id="nitro"><i></i></div><div id="banner"></div>
+</div>
+<div id="touch" hidden>
+  <div class="left"><button data-t="left">◀</button><button data-t="right">▶</button></div>
+  <div class="right"><button data-t="nitro">NITRO</button><button data-t="drift">DRIFT</button><button data-t="brake">BRAKE</button><button data-t="gas">GAS</button></div>
+  <button data-t="pause" class="pause">❚❚</button>
+</div>
+<div id="menu"></div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

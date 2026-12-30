@@ -1,0 +1,192 @@
+// Game loop: race rules, camera, weather, HUD, ghost and championship.
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { buildTrack, TRACKS, N } from './tracks.js';
+import { Car, carModel, collide } from './car.js';
+import { input, poll } from './input.js';
+import { menu } from './menu.js';
+import { save, persist, CARS, COLORS } from './save.js';
+import { sfx, drive, music } from './audio.js';
+
+const V = THREE.Vector3, $ = id => document.getElementById(id);
+const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' });
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(65, 1, .3, 2500);
+const sun = new THREE.DirectionalLight(0xffffff, 3), hemi = new THREE.HemisphereLight(0xffffff, 0x333333, 1);
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -50, right: 50, top: 50, bottom: -50, far: 300 }); sun.shadow.bias = -.0005;
+scene.add(sun, sun.target, hemi);
+const sky = new THREE.Mesh(new THREE.SphereGeometry(1800, 32, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false,
+  uniforms: { top: { value: new THREE.Color() }, low: { value: new THREE.Color() } },
+  vertexShader: 'varying vec3 p; void main(){p=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader: 'uniform vec3 top,low; varying vec3 p; void main(){ gl_FragColor=vec4(mix(low,top,pow(max(normalize(p).y,0.),.5)),1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' }));
+scene.add(sky);
+// Paint reflections come from a small generated environment.
+const envScene = new THREE.Scene(); envScene.background = new THREE.Color(0x556070);
+for (let i = 0; i < 6; i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(6, 1, 1), new THREE.MeshBasicMaterial({ color: i % 2 ? 0xffffff : 0xffc890 })); m.position.set(Math.cos(i) * 8, 3 + i % 3, Math.sin(i) * 8); m.lookAt(0, 0, 0); envScene.add(m); }
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(envScene, .04).texture; scene.environmentIntensity = .7;
+// Rain
+const drops = new Float32Array(3000 * 6);
+for (let i = 0; i < 3000; i++) { const x = Math.random() * 60 - 30, y = Math.random() * 20, z = Math.random() * 60 - 30; drops.set([x, y, z, x, y + .6, z], i * 6); }
+const rainGeo = new THREE.BufferGeometry(); rainGeo.setAttribute('position', new THREE.BufferAttribute(drops, 3));
+const rain = new THREE.LineSegments(rainGeo, new THREE.LineBasicMaterial({ color: 0x9fb6dd, transparent: true, opacity: .35 })); rain.frustumCulled = false; scene.add(rain);
+
+const composer = new EffectComposer(renderer); composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .5, .4, .9); composer.addPass(bloom); composer.addPass(new OutputPass());
+function apply() {
+  const r = { Low: .7, Medium: 1, High: Math.min(devicePixelRatio, 1.5) }[save.quality];
+  renderer.setPixelRatio(r); composer.setPixelRatio(r); renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); bloom.enabled = save.quality !== 'Low'; sun.castShadow = save.quality !== 'Low';
+  scene.traverse(o => { if (o.material) o.material.needsUpdate = true; });
+}
+addEventListener('resize', apply);
+
+let track = null, trackId = -1, cars = [], player, ghost = null, record = [], state = 'menu', mode = 'race', count = 0, clock = 0, t = 0, view = 0, champ = null, finishWait = 0, banner = '', bannerT = 0, lost = 0;
+function loadTrack(i) {
+  if (i === trackId) return;
+  if (track) { scene.remove(track.group); track.group.traverse(o => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose?.(); o.dispose?.(); }); }
+  track = buildTrack(i); trackId = i; scene.add(track.group);
+  const d = track.def;
+  sky.material.uniforms.top.value.set(d.sky[0]); sky.material.uniforms.low.value.set(d.sky[1]); scene.fog = new THREE.FogExp2(d.sky[1], d.fog);
+  sun.color.set(d.sun); sun.intensity = d.light; hemi.color.set(d.sky[1]); hemi.intensity = d.night ? 1.4 : 1.1; rain.visible = d.night === 1;
+}
+function grid() {
+  cars.forEach(c => scene.remove(c.mesh)); if (ghost) scene.remove(ghost); ghost = null;
+  const rivals = mode === 'trial' ? [] : ['Kade', 'Lux', 'Orin', 'Vega', 'Zed'];
+  const spec = CARS[save.car], others = COLORS.filter((_, i) => i !== save.color);
+  player = new Car(spec, COLORS[save.color][1], 'You');
+  cars = [...rivals.map((n, i) => new Car({ ...spec, top: spec.top * (.96 + i * .012) }, others[i][1], n, true)), player];
+  cars.forEach((c, i) => { c.place(track, N - 6 - i * 5, i % 2 ? 4 : -4); c.lap = -1; c.progress = -N + c.idx; scene.add(c.mesh); c.update(0, track, { steer: 0, gas: 0, brake: 0 }, 0); });
+  if (mode === 'trial' && save.ghost[trackId]) { ghost = carModel(0x88ccff); ghost.traverse(o => { if (o.material) { o.material = o.material.clone(); o.material.transparent = true; o.material.opacity = .28; o.material.depthWrite = false; o.castShadow = false; } }); scene.add(ghost); ghost.visible = false; }
+}
+const say = (text, s = 1.5) => { banner = text; bannerT = s; };
+const hooks = {
+  apply,
+  start(i, m) {
+    mode = m; if (m !== 'champ') champ = null;
+    loadTrack(i); grid(); menu.hide(); state = 'count'; count = 3.99; clock = 0; record = []; finishWait = 0; lost = 0; $('hud').hidden = false; $('touch').hidden = !('ontouchstart' in window);
+    camera.position.copy(player.pos).add(new V(0, 30, -30)); say('', 0);
+  },
+  championship() { champ = { round: 0, table: {} }; hooks.start(0, 'champ'); },
+  restart() { if (mode === 'champ' && champ) { if (champ.done) return hooks.championship(); if (champ.scored) champ.table = champ.before; champ.scored = false; hooks.start(champ.round, 'champ'); } else hooks.start(trackId, mode); },
+  resume() { menu.hide(); state = state === 'paused-count' ? 'count' : 'race'; $('hud').hidden = false; $('touch').hidden = !('ontouchstart' in window); },
+  quit() { state = 'menu'; champ = null; $('hud').hidden = true; $('touch').hidden = true; drive(0, 0, 0, false, false); menu.main(); }
+};
+function pause() { state = state === 'count' ? 'paused-count' : 'paused'; $('touch').hidden = true; drive(0, 0, 0, false, false); menu.pause(); }
+document.addEventListener('visibilitychange', () => { if (document.hidden && (state === 'race' || state === 'count')) pause(); });
+
+const order = () => [...cars].sort((a, b) => (a.finished || 1e9) - (b.finished || 1e9) || b.progress - a.progress);
+function step(dt) {
+  const racing = state === 'race';
+  if (racing) clock += dt;
+  const skill = { Easy: .86, Normal: .94, Hard: 1.01 }[save.difficulty];
+  for (const c of cars) {
+    let ctl = { steer: 0, gas: 0, brake: 0, drift: false, nitro: false };
+    if (racing) ctl = c.ai || c.finished || window.apex.autopilot ? c.think(track, cars, player, c.ai ? skill : .93) : input;
+    const lapBefore = c.lap;
+    c.update(dt, track, ctl, t);
+    if (c.lap > lapBefore && racing && !c.finished) {
+      if (c.lap > 0) {
+        const lapTime = clock - c.lapStart; c.laps.push(lapTime); c.lapStart = clock;
+        if (c === player) {
+          sfx.lap();
+          if (!save.best[trackId] || lapTime < save.best[trackId]) { save.best[trackId] = lapTime; save.ghost[trackId] = record; persist(); say('BEST LAP ' + menu.time(lapTime), 2); }
+          else say(c.lap === save.laps - 1 ? 'FINAL LAP' : `LAP ${c.lap + 1}`);
+          record = [];
+        }
+        if (c.lap >= save.laps) c.finished = clock;
+      } else c.lapStart = 0;
+    }
+  }
+  collide(cars, (a, b, k) => { if ((a === player || b === player) && k > .1) sfx.bump(k); });
+  if (player.bump > .08) sfx.bump(player.bump);
+  if (racing) {
+    if (player.lap >= 0 && !player.finished) record.push([+player.pos.x.toFixed(1), +player.pos.y.toFixed(1), +player.pos.z.toFixed(1), +player.heading.toFixed(2), +(clock - player.lapStart).toFixed(2)]);
+    if (record.length > 12000) record = [];
+    // Reset: on request, or after being stuck or facing the wrong way for a while.
+    const s = track.samples[player.idx];
+    lost = Math.sin(player.heading) * s.dir.x + Math.cos(player.heading) * s.dir.z < -.3 ? lost + dt : 0;
+    if (lost > 1) { banner = 'WRONG WAY'; bannerT = .1; }
+    if (input.hit.reset || lost > 5) { player.place(track, player.idx, 0); lost = 0; }
+    if (player.finished && (finishWait += dt) > 2) finish();
+  }
+  if (ghost && save.ghost[trackId] && player.lap >= 0) {
+    const g = save.ghost[trackId], at = clock - player.lapStart, f = g.find(r => r[4] >= at);
+    ghost.visible = !!f; if (f) { ghost.position.set(f[0], f[1], f[2]); ghost.rotation.y = f[3]; }
+  }
+}
+function finish() {
+  state = 'done'; $('touch').hidden = true; drive(0, 0, 0, false, false);
+  const list = order(), place = list.indexOf(player) + 1, best = Math.min(...player.laps);
+  if (mode === 'trial') return menu.results('TIME TRIAL', `Total ${menu.time(player.finished)}\nBest lap ${menu.time(best)}\nRecord ${menu.time(save.best[trackId])}`);
+  const pts = [10, 8, 6, 4, 2, 1];
+  let text = list.map((c, i) => `${i + 1}. ${c.name}  ${c.finished ? menu.time(c.finished) : ''}`).join('\n');
+  if (mode === 'champ') {
+    champ.before = { ...champ.table }; champ.scored = true;
+    list.forEach((c, i) => champ.table[c.name] = (champ.table[c.name] || 0) + pts[i]);
+    const table = Object.entries(champ.table).sort((a, b) => b[1] - a[1]);
+    text += '\n\nStandings\n' + table.map(([n, p]) => `${n} ${p}`).join(' · ');
+    if (champ.round < TRACKS.length - 1) return menu.results(`ROUND ${champ.round + 1}: P${place}`, text, ['Next Round', () => { champ.round++; champ.scored = false; hooks.start(champ.round, 'champ'); }]);
+    champ.done = true; save.points += champ.table.You; persist();
+    return menu.results(table[0][0] === 'You' ? 'CHAMPION!' : 'SEASON OVER', text + `\n\n+${champ.table.You} championship points`);
+  }
+  save.points += Math.ceil(pts[place - 1] / 2); persist();
+  menu.results(place === 1 ? 'YOU WIN!' : `FINISHED P${place}`, text + `\n\n+${Math.ceil(pts[place - 1] / 2)} points`);
+}
+function follow(dt) {
+  if (state === 'menu') { const s = track.samples[Math.floor(t * 12) % N]; camera.position.copy(s.p).addScaledVector(s.side, 14).add(new V(0, 9, 0)); camera.lookAt(track.samples[(Math.floor(t * 12) + 30) % N].p); return; }
+  const fwd = new V(Math.sin(player.heading), 0, Math.cos(player.heading));
+  if (input.hit.camera) view = (view + 1) % 3;
+  if (view === 2) { camera.position.copy(player.pos).addScaledVector(fwd, .4).add(new V(0, 1.75, 0)); camera.lookAt(camera.position.clone().addScaledVector(fwd, 10).add(new V(0, -.6, 0))); }
+  else {
+    const want = player.pos.clone().addScaledVector(fwd, view ? -13 : -7.5).add(new V(0, view ? 5 : 2.7, 0));
+    camera.position.lerp(want, 1 - Math.exp(-9 * dt));
+    const d = camera.position.clone().sub(player.pos); d.y = 0; if (d.length() > 16) camera.position.add(d.setLength(16).sub(camera.position.clone().sub(player.pos).setY(0)));
+    camera.lookAt(player.pos.clone().addScaledVector(fwd, 4).add(new V(0, 1.1, 0)));
+  }
+  const base = innerWidth < innerHeight ? 82 : 62, fov = base + player.v * .16 + (player.boosting ? 9 : 0);
+  camera.fov += (fov - camera.fov) * Math.min(1, dt * 6); camera.updateProjectionMatrix();
+}
+const mini = $('mini').getContext('2d');
+function hud() {
+  const list = order();
+  $('pos').textContent = mode === 'trial' ? '' : `${list.indexOf(player) + 1}/${cars.length}`;
+  $('lap').textContent = `LAP ${Math.max(1, Math.min(save.laps, player.lap + 1))}/${save.laps}\n${menu.time(clock)}\n${save.best[trackId] ? 'BEST ' + menu.time(save.best[trackId]) : ''}`;
+  $('speed').textContent = `${Math.round(Math.abs(player.v) * 3.6)} km/h`;
+  $('nitro').firstElementChild.style.width = player.nitro * 100 + '%';
+  $('banner').textContent = state === 'count' ? (count > 1 ? Math.floor(count) : 'GO!') : bannerT > 0 ? banner : '';
+  const xs = track.samples.map(s => s.p.x), zs = track.samples.map(s => s.p.z), x0 = Math.min(...xs), z0 = Math.min(...zs), k = 140 / Math.max(Math.max(...xs) - x0, Math.max(...zs) - z0);
+  const at = p => [150 - (p.x - x0) * k, 150 - (p.z - z0) * k];
+  mini.clearRect(0, 0, 160, 160); mini.strokeStyle = '#fffc'; mini.lineWidth = 5; mini.beginPath();
+  track.samples.forEach((s, i) => mini[i ? 'lineTo' : 'moveTo'](...at(s.p))); mini.closePath(); mini.stroke();
+  for (const c of cars) { mini.fillStyle = c === player ? '#ff3b3b' : '#3ad1ff'; mini.beginPath(); mini.arc(...at(c.pos), c === player ? 7 : 5, 0, 7); mini.fill(); }
+}
+menu.init(hooks); loadTrack(0); apply(); menu.main();
+window.apex = { autopilot: false, hooks, get state() { return state; }, get player() { return player; }, get cars() { return cars; }, get clock() { return clock; }, get track() { return track; }, renderer };
+let last = performance.now();
+renderer.setAnimationLoop(now => {
+  const dt = Math.min(.05, (now - last) / 1000); last = now; t += dt;
+  poll();
+  if (menu.open) menu.navigate(input.hit);
+  else if (input.hit.pause && (state === 'race' || state === 'count')) pause();
+  else if (state === 'count') {
+    const before = Math.floor(count); count -= dt;
+    if (Math.floor(count) !== before && count > 0) sfx.beep(count < 1);
+    step(dt); if (count < .6) { state = 'race'; say('GO!', 1); }
+  } else if (state === 'race') step(dt);
+  follow(dt);
+  if (player && (state === 'race' || state === 'count')) { hud(); drive(Math.abs(player.v), state === 'race' ? input.gas : 0, player.skid, player.boosting, true); }
+  bannerT -= dt;
+  const focus = player && state !== 'menu' ? player.pos : camera.position;
+  sun.target.position.copy(focus); sun.position.copy(focus).add(new V(-60, 90, 40)); sky.position.copy(camera.position);
+  if (rain.visible) {
+    const a = rainGeo.attributes.position.array;
+    for (let i = 0; i < a.length; i += 6) { let y = a[i + 1] - 30 * dt; if (y < 0) y += 20; a[i + 1] = y; a[i + 4] = y + .6; }
+    rainGeo.attributes.position.needsUpdate = true; rain.position.set(camera.position.x, camera.position.y - 6, camera.position.z);
+  }
+  music(state === 'race' || state === 'count');
+  composer.render();
+  input.hit = {};
+});

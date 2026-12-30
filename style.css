@@ -1,0 +1,23 @@
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{margin:0;height:100%;overflow:hidden;background:#07090f;color:#fff;font-family:'Segoe UI',system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+#view{display:block;width:100%;height:100%}
+#hud{position:fixed;inset:0;pointer-events:none;font-style:italic;font-weight:800;text-shadow:0 2px 6px #000}
+#pos{position:absolute;left:14px;top:calc(8px + env(safe-area-inset-top));font-size:44px}
+#lap{position:absolute;right:14px;top:calc(10px + env(safe-area-inset-top));text-align:right;white-space:pre;font-size:15px}
+#mini{position:absolute;left:10px;top:70px;width:110px;height:110px;opacity:.85}
+#speed{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);font-size:30px;white-space:nowrap}
+#nitro{position:absolute;left:50%;bottom:10px;width:160px;height:8px;margin-left:-80px;background:#fff2;transform:skewX(-20deg)}
+#nitro i{display:block;height:100%;background:linear-gradient(90deg,#3ad1ff,#b06bff)}
+#banner{position:absolute;left:0;right:0;top:30%;text-align:center;font-size:clamp(30px,9vw,72px)}
+#menu{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:8px;padding:28px 14px;overflow:auto;background:linear-gradient(115deg,#0a0c14ee,#0a0c1499);touch-action:pan-y}
+#menu h1{margin:0 0 6px;font-style:italic;font-size:clamp(40px,12vw,90px);background:linear-gradient(90deg,#ffdd55,#ff4d4d);-webkit-background-clip:text;color:transparent;padding-right:.1em}
+#menu h2{margin:0 0 6px;font-style:italic}
+#menu p{margin:2px 0 10px;max-width:520px;text-align:center;white-space:pre-line;line-height:1.5;color:#c8cfe0}
+#menu button{flex:none;width:min(88vw,360px);padding:12px;border:0;border-left:4px solid #ff4d4d;background:#ffffff14;color:inherit;font:700 15px system-ui;cursor:pointer}
+#menu button.sel,#menu button:hover{background:#ff4d4d}
+#menu button:disabled{opacity:.35}
+#touch button{position:fixed;width:66px;height:58px;border-radius:14px;border:1px solid #fff6;background:#0008;color:#fff;font:700 12px system-ui;touch-action:none}
+#touch [data-t=left]{left:12px;bottom:40px}#touch [data-t=right]{left:86px;bottom:40px}
+#touch [data-t=gas]{right:12px;bottom:40px;background:#1c7a3acc}#touch [data-t=brake]{right:86px;bottom:40px}
+#touch [data-t=drift]{right:12px;bottom:106px}#touch [data-t=nitro]{right:86px;bottom:106px;background:#4a2a9acc}
+#touch .pause{right:14px;top:74px;width:44px;height:40px}
