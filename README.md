@@ -11,4 +11,5 @@ Keyboard: arrows/WASD, Space drift, Shift nitro, C camera, R reset, P pause.
 Touch: on-screen buttons.
 
 ## Sim handling
-Tyre slip model with weight transfer and downforce, engine and six-speed gearbox (natural, turbo, supercharged), traction control, ABS, stability control, tyre and water temperature, tuning parts, cockpit view with working mirror and gauges. Arcade handling remains in Settings. Gears: Q/E or LB/RB. Lights: L or D-pad left.
+Off by default; turn it on in Settings. Tyre slip model with weight transfer and downforce, engine and six-speed gearbox (natural, turbo, supercharged), traction control, ABS, stability control, tyre and water temperature, tuning parts, cockpit view with working mirror and gauges. The original handling is the default. Gears: Q/E or LB/RB. Lights: L or D-pad left.
+Visual effects: tyre smoke, skid marks, rain spray, barrier sparks, moving clouds and crash damage (can be turned off in Settings).

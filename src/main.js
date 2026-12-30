@@ -11,6 +11,7 @@ import { menu } from './menu.js';
 import { save, persist, CARS, COLORS } from './save.js';
 import { sfx, drive, music, engineSim, passing, mechanical, silence } from './audio.js';
 import { createCockpit } from './cockpit.js';
+import { createEffects, damage } from './effects.js';
 
 const V = THREE.Vector3, $ = id => document.getElementById(id);
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' });
@@ -20,9 +21,18 @@ const sun = new THREE.DirectionalLight(0xffffff, 3), hemi = new THREE.Hemisphere
 sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -50, right: 50, top: 50, bottom: -50, far: 300 }); sun.shadow.bias = -.0005;
 scene.add(sun, sun.target, hemi);
 const sky = new THREE.Mesh(new THREE.SphereGeometry(1800, 32, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false,
-  uniforms: { top: { value: new THREE.Color() }, low: { value: new THREE.Color() } },
+  uniforms: { top: { value: new THREE.Color() }, low: { value: new THREE.Color() }, time: { value: 0 }, cover: { value: .5 } },
   vertexShader: 'varying vec3 p; void main(){p=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-  fragmentShader: 'uniform vec3 top,low; varying vec3 p; void main(){ gl_FragColor=vec4(mix(low,top,pow(max(normalize(p).y,0.),.5)),1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' }));
+  fragmentShader: `uniform vec3 top,low; uniform float time,cover; varying vec3 p;
+    float h(vec2 q){return fract(sin(dot(q,vec2(127.1,311.7)))*43758.5453);}
+    float n(vec2 q){vec2 i=floor(q),f=fract(q);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
+    float fb(vec2 q){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*n(q);q*=2.1;a*=.5;}return s;}
+    void main(){ vec3 d=normalize(p); float y=max(d.y,0.); vec3 c=mix(low,top,pow(y,.5));
+      vec2 q=d.xz/(y+.15)*1.5+vec2(time*.01,0.); float k=smoothstep(1.-cover,1.3-cover,fb(q+fb(q)))*smoothstep(0.,.15,y);
+      gl_FragColor=vec4(mix(c,mix(low,vec3(dot(low,vec3(.33))+.35),.6)*(.75+.5*fb(q*3.)),k*.85),1.);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }` }));
 scene.add(sky);
 // Paint reflections come from a small generated environment.
 const envScene = new THREE.Scene(); envScene.background = new THREE.Color(0x556070);
@@ -45,6 +55,7 @@ function apply() {
 addEventListener('resize', apply);
 
 const cockpit = createCockpit(renderer, scene);
+const effects = createEffects(scene);
 const headlight = new THREE.SpotLight(0xfff1d0, 0, 110, .5, .6, 1); scene.add(headlight, headlight.target);
 let lights = false, shiftUp = false, shiftDown = false;
 let track = null, trackId = -1, cars = [], player, ghost = null, record = [], state = 'menu', mode = 'race', count = 0, clock = 0, t = 0, view = 0, champ = null, finishWait = 0, banner = '', bannerT = 0, lost = 0;
@@ -54,19 +65,26 @@ function loadTrack(i) {
   track = buildTrack(i); trackId = i; scene.add(track.group);
   const d = track.def;
   sky.material.uniforms.top.value.set(d.sky[0]); sky.material.uniforms.low.value.set(d.sky[1]); scene.fog = new THREE.FogExp2(d.sky[1], d.fog);
+  sky.material.uniforms.cover.value = d.night ? .75 : d.wet ? .6 : .45;
   sun.color.set(d.sun); sun.intensity = d.light; hemi.color.set(d.sky[1]); hemi.intensity = d.night ? 1.4 : 1.1; rain.visible = d.night === 1;
 }
 function grid() {
   cars.forEach(c => scene.remove(c.mesh)); if (ghost) scene.remove(ghost); ghost = null;
   const rivals = mode === 'trial' ? [] : ['Kade', 'Lux', 'Orin', 'Vega', 'Zed'];
   const spec = CARS[save.car], others = COLORS.filter((_, i) => i !== save.color);
-  player = new Car(spec, COLORS[save.color][1], 'You');
-  cockpit.group.removeFromParent();
+  player = new Car({ ...spec }, COLORS[save.color][1], 'You');
+  cockpit.group.removeFromParent(); effects.clear();
   cars = [...rivals.map((n, i) => new Car({ ...spec, top: spec.top * (.96 + i * .012) }, others[i][1], n, true)), player];
   cars.forEach((c, i) => { c.place(track, N - 6 - i * 5, i % 2 ? 4 : -4); c.lap = -1; c.progress = -N + c.idx; scene.add(c.mesh); c.update(0, track, { steer: 0, gas: 0, brake: 0 }, 0); });
-  if (save.handling === 'Sim') player.useSim(save.car, { ...save.setup }, { automatic: save.gearbox === 'Automatic', tc: save.tc, abs: save.abs, stability: save.stability });
+  if (save.physics === 'Sim') player.useSim(save.car, { ...save.setup }, { automatic: save.gearbox === 'Automatic', tc: save.tc, abs: save.abs, stability: save.stability });
   player.mesh.add(cockpit.group); lights = track.def.night === 1;
   if (mode === 'trial' && save.ghost[trackId]) { ghost = carModel(0x88ccff); ghost.traverse(o => { if (o.material) { o.material = o.material.clone(); o.material.transparent = true; o.material.opacity = .28; o.material.depthWrite = false; o.castShadow = false; } }); scene.add(ghost); ghost.visible = false; }
+}
+let hurtAt = 0;
+function hurt(k, from) {
+  if (!save.damage || t - hurtAt < .5) return;
+  hurtAt = t; player.mesh.updateMatrixWorld(); damage(player, Math.min(1.5, k * 3), from);
+  if (player.sim) player.spec.top = CARS[save.car].top * (1 - player.damage * .12);
 }
 const say = (text, s = 1.5) => { banner = text; bannerT = s; };
 const hooks = {
@@ -109,8 +127,9 @@ function step(dt) {
       } else c.lapStart = 0;
     }
   }
-  collide(cars, (a, b, k) => { if ((a === player || b === player) && k > .1) sfx.bump(k); });
-  if (player.bump > .08) sfx.bump(player.bump);
+  collide(cars, (a, b, k) => { if ((a === player || b === player) && k > .1) { sfx.bump(k); hurt(k, a === player ? b.pos : a.pos); } });
+  if (player.bump > .08) { sfx.bump(player.bump); const s = track.samples[player.idx], off = Math.sign((player.pos.x - s.p.x) * s.side.x + (player.pos.z - s.p.z) * s.side.z); hurt(player.bump, player.pos.clone().addScaledVector(s.side, off * 3)); }
+  for (const c of cars) effects.car(c, track.def.wet, c === player);
   if (racing) {
     if (player.lap >= 0 && !player.finished) record.push([+player.pos.x.toFixed(1), +player.pos.y.toFixed(1), +player.pos.z.toFixed(1), +player.heading.toFixed(2), +(clock - player.lapStart).toFixed(2)]);
     if (record.length > 12000) record = [];
@@ -171,7 +190,7 @@ function hud() {
   $('pos').textContent = mode === 'trial' ? '' : `${list.indexOf(player) + 1}/${cars.length}`;
   $('lap').textContent = `LAP ${Math.max(1, Math.min(save.laps, player.lap + 1))}/${save.laps}\n${menu.time(clock)}\n${save.best[trackId] ? 'BEST ' + menu.time(save.best[trackId]) : ''}`;
   const gear = player.sim ? `  ·  ${player.sim.gear < 0 ? 'R' : player.sim.gear}  ·  ${Math.round(player.sim.rpm / 100) * 100} rpm` : '';
-  $('speed').textContent = `${Math.round(Math.abs(player.v) * 3.6)} km/h${gear}`;
+  $('speed').textContent = `${Math.round(Math.abs(player.v) * 3.6)} km/h${gear}${player.damage ? `  ·  DMG ${Math.round(player.damage * 100)}%` : ''}`;
   $('nitro').firstElementChild.style.width = player.nitro * 100 + '%';
   $('banner').textContent = state === 'count' ? (count > 1 ? Math.floor(count) : 'GO!') : bannerT > 0 ? banner : '';
   const xs = track.samples.map(s => s.p.x), zs = track.samples.map(s => s.p.z), x0 = Math.min(...xs), z0 = Math.min(...zs), k = 140 / Math.max(Math.max(...xs) - x0, Math.max(...zs) - z0);
@@ -216,13 +235,14 @@ renderer.setAnimationLoop(now => {
   headlight.intensity = lights && state !== 'menu' ? 120 : 0;
   bannerT -= dt;
   const focus = player && state !== 'menu' ? player.pos : camera.position;
-  sun.target.position.copy(focus); sun.position.copy(focus).add(new V(-60, 90, 40)); sky.position.copy(camera.position);
+  sun.target.position.copy(focus); sun.position.copy(focus).add(new V(-60, 90, 40)); sky.position.copy(camera.position); sky.material.uniforms.time.value = t;
   if (rain.visible) {
     const a = rainGeo.attributes.position.array;
     for (let i = 0; i < a.length; i += 6) { let y = a[i + 1] - 30 * dt; if (y < 0) y += 20; a[i + 1] = y; a[i + 4] = y + .6; }
     rainGeo.attributes.position.needsUpdate = true; rain.position.set(camera.position.x, camera.position.y - 6, camera.position.z);
   }
   music(state === 'race' || state === 'count');
+  if (state === 'race' || state === 'count') effects.update(dt);
   if (player) cockpit.renderMirror(player);
   composer.render();
   input.hit = {};

@@ -1,5 +1,5 @@
 // Settings, unlocks, championship medals and best laps, kept in the browser.
-const DEF = { volume: 70, music: 50, quality: 'High', laps: 3, difficulty: 'Normal', car: 0, color: 0, points: 0, handling: 'Sim', gearbox: 'Automatic', tc: true, abs: true, stability: true, setup: { tyres: 'Sport', suspension: 'Stock', brakes: 'Stock', engine: 'Stock', aero: 'Medium' }, best: {}, ghost: {} };
+const DEF = { volume: 70, music: 50, quality: 'High', laps: 3, difficulty: 'Normal', car: 0, color: 0, points: 0, physics: 'Original', damage: true, gearbox: 'Automatic', tc: true, abs: true, stability: true, setup: { tyres: 'Sport', suspension: 'Stock', brakes: 'Stock', engine: 'Stock', aero: 'Medium' }, best: {}, ghost: {} };
 let stored = {}; try { stored = JSON.parse(localStorage.getItem('apex-save')) || {}; } catch {}
 export const save = { ...DEF, ...stored };
 save.setup = { ...DEF.setup, ...stored.setup };

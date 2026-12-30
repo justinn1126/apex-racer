@@ -45,14 +45,14 @@ export const menu = {
     const items = Object.entries(PARTS).map(([part, options]) => [`${part[0].toUpperCase() + part.slice(1)}: ${save.setup[part]}`, () => {
       const list = Object.keys(options); save.setup[part] = list[(list.indexOf(save.setup[part]) + 1) % list.length]; persist(); const s = sel; menu.tuning(); sel = s; mark();
     }]);
-    show('TUNING', 'Applies to Sim handling. Sport tyres grip best when dry, Rain tyres in the wet.\nStiff suspension rolls less. More aero grips at speed but adds drag.', [...items, ['Back', go(menu.main)]], menu.main);
+    show('TUNING', 'Applies to Sim handling only (turn it on in Settings). Sport tyres grip best when dry, Rain tyres in the wet.\nStiff suspension rolls less. More aero grips at speed but adds drag.', [...items, ['Back', go(menu.main)]], menu.main);
   },
   settings(ret) {
     const cycle = (key, list) => () => { save[key] = list[(list.indexOf(save[key]) + 1) % list.length]; persist(); volume(); hooks.apply(); const s = sel; menu.settings(ret); sel = s; mark(); };
     const flag = (label, key) => [`${label}: ${save[key] ? 'On' : 'Off'}`, cycle(key, [false, true])];
     show('SETTINGS', 'Handling and gearbox changes apply from the next race.', [
-      [`Handling: ${save.handling}`, cycle('handling', ['Sim', 'Arcade'])], [`Gearbox: ${save.gearbox}`, cycle('gearbox', ['Automatic', 'Manual'])],
-      flag('Traction control', 'tc'), flag('ABS', 'abs'), flag('Stability control', 'stability'),
+      [`Handling: ${save.physics}`, cycle('physics', ['Original', 'Sim'])], [`Gearbox: ${save.gearbox}`, cycle('gearbox', ['Automatic', 'Manual'])],
+      flag('Damage', 'damage'), flag('Traction control', 'tc'), flag('ABS', 'abs'), flag('Stability control', 'stability'),
       [`Graphics: ${save.quality}`, cycle('quality', ['Low', 'Medium', 'High'])], [`Difficulty: ${save.difficulty}`, cycle('difficulty', ['Easy', 'Normal', 'Hard'])],
       [`Laps: ${save.laps}`, cycle('laps', [2, 3, 5])], [`Volume: ${save.volume}%`, cycle('volume', [0, 30, 70, 100])], [`Music: ${save.music}%`, cycle('music', [0, 25, 50, 80])], ['Back', go(ret)]], ret);
   },
