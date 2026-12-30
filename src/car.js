@@ -41,23 +41,47 @@ export class Car {
     this.pos.copy(s.p).addScaledVector(s.side, offset); this.heading = Math.atan2(s.dir.x, s.dir.z); this.idx = idx; this.v = this.lat = 0;
   }
   update(dt, track, c, t) {
-    const wet = track.def.wet, grip = this.spec.grip * (1 - wet * .2);
-    const drifting = c.drift && this.v > 18 && Math.abs(c.steer) > .2;
-    this.boosting = c.nitro && this.nitro > .02 && this.v > 5;
-    const top = this.spec.top * (this.boosting ? 1.22 : 1);
-    let a = c.gas * this.spec.accel * Math.max(0, 1 - (this.v / top) ** 2) + (this.boosting ? 14 : 0);
-    if (c.brake) a -= this.v > 1 ? 34 * grip * c.brake : 8 * c.brake;
-    a -= this.v * .05 + track.samples[this.idx].slope * 9 + (drifting ? 4 : 0);
-    if (this.v > top) a -= 10;
-    this.v = Math.max(-12, this.v + a * dt);
-    this.nitro = Math.max(0, Math.min(1, this.nitro + (this.boosting ? -.32 : drifting ? .22 : .02) * dt));
-    this.steer += (c.steer - this.steer) * Math.min(1, dt * 9);
-    // Turn rate falls with speed; drifting trades grip for rotation.
-    const rate = Math.min(1, Math.abs(this.v) / 8) * (2.5 / (1 + Math.abs(this.v) * .022)) * (drifting ? 1.45 : 1) * grip;
-    this.heading -= this.steer * rate * Math.sign(this.v) * dt;
-    this.lat += ((drifting ? -this.steer * this.v * .32 : 0) - this.lat) * Math.min(1, dt * (drifting ? 3 : 7 * grip));
+    const wet = track.def.wet;
+    const baseGrip = this.spec.grip * (1 - wet * .34);
+    const speed = Math.abs(this.v);
+    const drifting = !!c.drift && speed > 18 && Math.abs(c.steer) > .2;
+    this.boosting = !!c.nitro && this.nitro > .02 && speed > 5;
+    const top = this.spec.top * (this.boosting ? 1.2 : 1);
+    const throttle = Math.max(0, Math.min(1, c.gas || 0));
+    const brake = Math.max(0, Math.min(1, c.brake || 0));
+    const engineCurve = Math.max(0.08, 1 - (speed / top) ** 2);
+    const driveForce = throttle * this.spec.accel * engineCurve + (this.boosting ? 11 : 0);
+    const rolling = .055 + speed * .0018;
+    const aero = speed * speed * .00072;
+    const slopeForce = track.samples[this.idx].slope * 9.81;
+    const brakeForce = brake * Math.min(38, 12 + speed * .9) * baseGrip;
+    let longitudinal = driveForce - Math.sign(this.v || 1) * (rolling + aero + slopeForce) - Math.sign(this.v || 1) * brakeForce;
+    if (this.v > top) longitudinal -= Math.min(18, (this.v - top) * 1.4);
+    if (this.v < 0 && !brake && throttle > 0) longitudinal += this.spec.accel * .7;
+    this.v = Math.max(-14, Math.min(top * 1.08, this.v + longitudinal * dt));
+
+    // A lightweight tire model: lateral force saturates with available grip,
+    // then gradually releases into a controllable slide instead of snapping.
+    this.steer += ((c.steer || 0) - this.steer) * (1 - Math.exp(-dt * 8.5));
+    const gripLoad = baseGrip * (1 - Math.min(.38, speed * .0025));
+    const desiredYaw = this.steer * Math.min(2.25, speed / 9) / (1 + speed * .018);
+    const slipDemand = Math.abs(desiredYaw * this.v - this.lat) / Math.max(8, speed);
+    const slipLimit = drifting ? .72 : .34;
+    const slip = Math.min(1, slipDemand / slipLimit);
+    const lateralTarget = drifting ? -this.steer * speed * .23 : desiredYaw * speed * .32;
+    const lateralResponse = drifting ? 2.4 : 5.5 + gripLoad * 2.5;
+    this.lat += (lateralTarget - this.lat) * (1 - Math.exp(-dt * lateralResponse));
+    const yawGrip = gripLoad * (1 - slip * (drifting ? .22 : .58));
+    const yawRate = desiredYaw * yawGrip * (drifting ? 1.28 : 1);
+    this.heading -= yawRate * dt * Math.sign(this.v || 1);
+    this.tyreSlip = slip;
+    this.engineLoad = throttle;
+    this.brakeHeat = Math.max(0, (this.brakeHeat || 0) + brake * speed * dt * .018 - dt * .12);
+    this.tyreTemp = Math.max(20, Math.min(115, (this.tyreTemp || 72) + (slip * 13 + brake * speed * .025 - 2.2) * dt));
+    this.nitro = Math.max(0, Math.min(1, this.nitro + (this.boosting ? -.32 : drifting ? .16 : .012) * dt));
     const fx = Math.sin(this.heading), fz = Math.cos(this.heading);
-    this.pos.x += (fx * this.v + fz * this.lat) * dt; this.pos.z += (fz * this.v - fx * this.lat) * dt;
+    this.pos.x += (fx * this.v + fz * this.lat) * dt;
+    this.pos.z += (fz * this.v - fx * this.lat) * dt;
     // Find the nearest stretch of road, searching only around the last one.
     let best = this.idx, bd = Infinity;
     for (let k = -8; k <= 14; k++) { const i = (this.idx + k + N) % N, d = (track.samples[i].p.x - this.pos.x) ** 2 + (track.samples[i].p.z - this.pos.z) ** 2; if (d < bd) { bd = d; best = i; } }
@@ -78,9 +102,9 @@ export class Car {
     // Visuals
     const m = this.mesh, u = m.userData;
     m.position.copy(this.pos); m.rotation.set(-Math.atan(s.slope) * Math.cos(this.heading - Math.atan2(s.dir.x, s.dir.z)), this.heading + this.lat * .02, 0, 'YXZ');
-    u.body.rotation.set(-a * .0022, 0, this.steer * Math.min(1, this.v / 40) * .045); u.body.position.y = Math.sin(t * 34 + this.wobble) * this.v * .00018;
+    u.body.rotation.set(-longitudinal * .0018, 0, this.steer * Math.min(1, Math.abs(this.v) / 40) * .045); u.body.position.y = Math.sin(t * 34 + this.wobble) * this.v * .00018;
     u.wheels.forEach((w, i) => { w.spin.rotation.x += this.v * dt / .44; if (i < 2) w.pivot.rotation.y = -this.steer * .4; });
-    u.tail.emissiveIntensity = c.brake ? 5 : .8;
+    u.tail.emissiveIntensity = brake > .05 ? 2.5 + brake * 3.5 : .8;
     u.flames.forEach(f => { f.visible = this.boosting; f.scale.y = .7 + Math.random() * .6; });
   }
   // Racing line: aim ahead, brake for corners, overtake and ease off when far in front.
