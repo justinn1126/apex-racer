@@ -40,7 +40,7 @@ export function createEffects(scene) {
       const sliding = car.skid > .03;
       wheels.forEach((w, i) => {
         if (snow > .2 && speed > 10 && Math.random() < snow * .7) spray.emit(w, -f.x * speed * .08 + rnd(3), 1 + Math.random() * 2, -f.z * speed * .08 + rnd(3), .6);
-        if (sliding && wet < .5) smoke.emit(w, rnd(2), .8 + Math.random(), rnd(2), .9);
+        if (car.skid > .1 && wet < .5) smoke.emit(w, rnd(2), .8 + Math.random(), rnd(2), .9);
         if (wet > .2 && speed > 15 && Math.random() < wet * .8) spray.emit(w, -f.x * speed * .12 + rnd(3), 1 + Math.random() * speed * .05, -f.z * speed * .12 + rnd(3), .55);
         if (!isPlayer) return;
         if (sliding && last[i] && last[i].distanceTo(w) < 4) {

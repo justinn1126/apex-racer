@@ -12,7 +12,7 @@ addEventListener('keyup', e => keys[e.code] = false);
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 for (const b of document.querySelectorAll('[data-t]')) {
   const a = b.dataset.t;
-  b.addEventListener('pointerdown', e => { e.preventDefault(); touch[a] = true; if (a === 'pause') input.hit.pause = true; });
+  b.addEventListener('pointerdown', e => { e.preventDefault(); touch[a] = true; if (a === 'pause') input.hit.pause = true; if (a === 'shift') input.hit.shiftUp = true; });
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, () => touch[a] = false);
 }
 export function poll() {

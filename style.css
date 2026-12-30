@@ -20,4 +20,5 @@ html,body{margin:0;height:100%;overflow:hidden;background:#07090f;color:#fff;fon
 #touch [data-t=left]{left:12px;bottom:40px}#touch [data-t=right]{left:86px;bottom:40px}
 #touch [data-t=gas]{right:12px;bottom:40px;background:#1c7a3acc}#touch [data-t=brake]{right:86px;bottom:40px}
 #touch [data-t=drift]{right:12px;bottom:106px}#touch [data-t=nitro]{right:86px;bottom:106px;background:#4a2a9acc}
+#touch [data-t=shift]{right:12px;bottom:172px;background:#a8591acc}
 #touch .pause{right:14px;top:74px;width:44px;height:40px}

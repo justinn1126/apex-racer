@@ -2,6 +2,8 @@
 import { save, persist, CARS, COLORS } from './save.js';
 import { TRACKS } from './tracks.js';
 import { PARTS, DRIVETRAINS } from './sim.js';
+import { tune } from './garage.js';
+import { LENGTHS } from './drag.js';
 import { init as audioInit, volume } from './audio.js';
 const el = document.getElementById('menu');
 let sel = 0, hooks, back = null;
@@ -27,25 +29,32 @@ export const menu = {
   },
   main() {
     show('APEX RACER', `Championship points: ${save.points}`, [
-      ['Championship', go(() => hooks.championship())], ['Quick Race', go(menu.tracks)], ['Time Trial', go(() => menu.tracks(true))],
+      ['Championship', go(() => hooks.championship())], ['Quick Race', go(menu.tracks)], ['Drag Race', go(menu.drag)], ['Time Trial', go(() => menu.tracks(true))],
       ['Garage', go(menu.garage)], ['Tuning', go(menu.tuning)], ['Settings', go(() => menu.settings(menu.main))], ['How to Play', go(menu.help)]]);
   },
   tracks(trial) {
     show(trial ? 'TIME TRIAL' : 'QUICK RACE', trial ? 'Race the clock and your own ghost.' : '', [
       ...TRACKS.map((t, i) => [`${t.name}${save.best[i] ? '  ·  best ' + time(save.best[i]) : ''}`, go(() => hooks.start(i, trial ? 'trial' : 'race'))]), ['Back', go(menu.main)]], menu.main);
   },
+  drag() {
+    show('DRAG RACE', 'Hold gas during the countdown and launch with revs at 55–80%.\nShift when the readout turns red: E, RB or the SHIFT button. Nitro still works.', [
+      ...LENGTHS.map(([name], i) => [`${name}${save.drag[i] ? '  ·  best ' + time(save.drag[i]) : ''}`, go(() => hooks.drag(i))]),
+      [`Shifting: ${save.dragShift}`, () => { save.dragShift = save.dragShift === 'Manual' ? 'Automatic' : 'Manual'; persist(); const s = sel; menu.drag(); sel = s; mark(); }],
+      ['Back', go(menu.main)]], menu.main);
+  },
   garage() {
     const redraw = fn => () => { const s = sel; fn(); persist(); menu.garage(); sel = s; mark(); };
-    const c = CARS[save.car];
-    show('GARAGE', `${c.name}: ${DRIVETRAINS[save.car].drive}, ${DRIVETRAINS[save.car].aspiration.toLowerCase()} ${DRIVETRAINS[save.car].cyl}-cylinder, ${DRIVETRAINS[save.car].mass} kg, ${DRIVETRAINS[save.car].torque} Nm`, [
-      ...CARS.map((k, i) => [save.points >= k.unlock ? `${k.name}${save.car === i ? '  ✓' : ''}` : `${k.name} (needs ${k.unlock} points)`, redraw(() => save.car = i), save.points < k.unlock]),
+    const c = CARS[save.car], t = tune(c, save.setup), d = DRIVETRAINS[save.car];
+    show('GARAGE', `${c.name} · ${c.body}\nTop ${Math.round(t.top * 2.237)} mph · power ${Math.round(t.accel)} · grip ${t.grip.toFixed(2)}\nSim: ${d.drive}, ${d.aspiration.toLowerCase()} ${d.cyl}-cyl, ${d.mass} kg, ${d.torque} Nm`, [
+      ...CARS.map((k, i) => [`${k.name}  ·  ${Math.round(k.top * 2.237)} mph${save.car === i ? '  ✓' : ''}`, redraw(() => save.car = i)]),
       [`Paint: ${COLORS[save.color][0]}`, redraw(() => save.color = (save.color + 1) % COLORS.length)], ['Back', go(menu.main)]], menu.main);
   },
   tuning() {
     const items = Object.entries(PARTS).map(([part, options]) => [`${part[0].toUpperCase() + part.slice(1)}: ${save.setup[part]}`, () => {
       const list = Object.keys(options); save.setup[part] = list[(list.indexOf(save.setup[part]) + 1) % list.length]; persist(); const s = sel; menu.tuning(); sel = s; mark();
     }]);
-    show('TUNING', 'Applies to Sim handling only (turn it on in Settings). Sport tyres grip best when dry, Rain tyres in the wet.\nStiff suspension rolls less. More aero grips at speed but adds drag.', [...items, ['Back', go(menu.main)]], menu.main);
+    const t = tune(CARS[save.car], save.setup);
+    show('TUNING', `${CARS[save.car].name}: top ${Math.round(t.top * 2.237)} mph · power ${Math.round(t.accel)} · grip ${t.grip.toFixed(2)}\nSlicks are fastest when dry and poor in rain. Short gearing accelerates harder; long gearing goes faster. Rivals match part of your upgrades.`, [...items, ['Back', go(menu.main)]], menu.main);
   },
   settings(ret) {
     const cycle = (key, list) => () => { save[key] = list[(list.indexOf(save[key]) + 1) % list.length]; persist(); volume(); hooks.apply(); const s = sel; menu.settings(ret); sel = s; mark(); };

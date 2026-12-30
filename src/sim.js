@@ -2,16 +2,27 @@
 // No imports, so it can be tested on its own.
 const G = 9.81, R = .33, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const DRIVETRAINS = [
-  { drive: 'RWD', aspiration: 'Natural', mass: 1280, torque: 390, redline: 7600, cyl: 6, gears: [3.3, 2.15, 1.6, 1.27, 1.04, .87], final: 3.9, a: 1.3, b: 1.35, h: .48, cda: .66 },
-  { drive: 'AWD', aspiration: 'Turbo', mass: 1470, torque: 500, redline: 7000, cyl: 4, gears: [3.4, 2.2, 1.62, 1.26, 1.0, .82], final: 3.7, a: 1.22, b: 1.43, h: .5, cda: .68 },
-  { drive: 'RWD', aspiration: 'Supercharged', mass: 1380, torque: 610, redline: 8200, cyl: 8, gears: [3.1, 2.1, 1.6, 1.28, 1.07, .9], final: 3.6, a: 1.4, b: 1.25, h: .45, cda: .7 }
+  { drive: 'RWD', aspiration: 'Natural', mass: 1280, torque: 520, redline: 7800, cyl: 6, gears: [3.3, 2.15, 1.6, 1.25, 1.02, .84, 0.7], final: 3.8, a: 1.3, b: 1.35, h: 0.47, cda: 0.64 },
+  { drive: 'AWD', aspiration: 'Turbo', mass: 1470, torque: 680, redline: 7200, cyl: 4, gears: [3.3, 2.15, 1.6, 1.25, 1.02, .84, 0.68], final: 3.5, a: 1.22, b: 1.43, h: 0.5, cda: 0.66 },
+  { drive: 'RWD', aspiration: 'Supercharged', mass: 1380, torque: 820, redline: 8200, cyl: 8, gears: [3.3, 2.15, 1.6, 1.25, 1.02, .84, 0.68], final: 3.5, a: 1.4, b: 1.25, h: 0.45, cda: 0.66 },
+  { drive: 'RWD', aspiration: 'Supercharged', mass: 1650, torque: 950, redline: 7000, cyl: 8, gears: [3.3, 2.15, 1.6, 1.25, 1.02, .84, 0.66], final: 3.3, a: 1.3, b: 1.45, h: 0.5, cda: 0.78 },
+  { drive: 'AWD', aspiration: 'Turbo', mass: 1150, torque: 480, redline: 7400, cyl: 4, gears: [3.3, 2.15, 1.6, 1.25, 1.02, .84, 0.74], final: 3.9, a: 1.15, b: 1.35, h: 0.5, cda: 0.66 },
+  { drive: 'AWD', aspiration: 'Natural', mass: 1700, torque: 760, redline: 7600, cyl: 6, gears: [3.3, 2.15, 1.6, 1.25, 1.02, .84, 0.68], final: 3.6, a: 1.4, b: 1.45, h: 0.5, cda: 0.66 },
+  { drive: 'AWD', aspiration: 'Supercharged', mass: 2100, torque: 980, redline: 6200, cyl: 8, gears: [3.3, 2.15, 1.6, 1.25, 1.02, .84, 0.7], final: 3.4, a: 1.5, b: 1.6, h: 0.7, cda: 0.95 },
+  { drive: 'RWD', aspiration: 'Natural', mass: 1150, torque: 520, redline: 8800, cyl: 6, gears: [3.3, 2.15, 1.6, 1.25, 1.02, .84, 0.68], final: 3.9, a: 1.25, b: 1.25, h: 0.42, cda: 0.66 },
+  { drive: 'RWD', aspiration: 'Turbo', mass: 800, torque: 620, redline: 11500, cyl: 4, gears: [3.3, 2.15, 1.6, 1.25, 1.02, .84, 0.72], final: 4.6, a: 1.6, b: 1.3, h: 0.3, cda: 0.9 },
+  { drive: 'AWD', aspiration: 'Turbo', mass: 1300, torque: 1400, redline: 8800, cyl: 8, gears: [3.3, 2.15, 1.6, 1.25, 1.02, .84, 0.66], final: 3.1, a: 1.4, b: 1.3, h: 0.4, cda: 0.62 }
 ];
 export const PARTS = {
-  tyres: { Street: { dry: 1.05, wet: .8 }, Sport: { dry: 1.3, wet: .68 }, Rain: { dry: 1.0, wet: .95 } },
+  engine: { Stock: 1, 'Stage 1': 1.15, 'Stage 2': 1.3, 'Stage 3': 1.5, Race: 1.75 },
+  boost: { None: 1, Turbo: 1.18, 'Twin Turbo': 1.35 },
+  gearing: { Stock: 1, Short: 1.12, Long: .88 },
+  weight: { Stock: 1, Light: .93, Stripped: .86 },
+  tyres: { Street: { dry: 1.05, wet: .8 }, Sport: { dry: 1.3, wet: .68 }, Slick: { dry: 1.5, wet: .45 }, Rain: { dry: 1.0, wet: .95 } },
   suspension: { Soft: { roll: 1.5, grip: .99, ride: .07 }, Stock: { roll: 1, grip: 1, ride: 0 }, Stiff: { roll: .65, grip: 1.02, ride: -.07 } },
-  brakes: { Stock: 1, Race: 1.3 },
-  engine: { Stock: 1, 'Stage 1': 1.12, 'Stage 2': 1.25 },
-  aero: { Low: { down: .5, drag: .92 }, Medium: { down: 1.1, drag: 1 }, High: { down: 2, drag: 1.14 } }
+  brakes: { Stock: 1, Race: 1.3, Carbon: 1.6 },
+  aero: { Low: { down: .5, drag: .92 }, Medium: { down: 1.1, drag: 1 }, High: { down: 2, drag: 1.14 } },
+  nitro: { Stock: 1, Large: 1, Race: 1.5 }
 };
 export const createState = () => ({ r: 0, gear: 1, rpm: 900, boost: 0, shift: 0, ax: 0, ay: 0, tyre: 55, water: 70, fuel: 1, slip: 0, lock: false, spin: false, esc: false, blowoff: false, shifted: false });
 
@@ -19,17 +30,18 @@ export const createState = () => ({ r: 0, gear: 1, rpm: 900, boost: 0, shift: 0,
 export function simulate(dt, car, s, spec, setup, env, c, aids) {
   s.blowoff = s.shifted = false;
   const tyres = PARTS.tyres[setup.tyres], susp = PARTS.suspension[setup.suspension], aero = PARTS.aero[setup.aero];
-  const L = spec.a + spec.b, m = spec.mass, Iz = m * spec.a * spec.b * 1.1;
+  const L = spec.a + spec.b, m = spec.mass * (PARTS.weight[setup.weight] || 1), Iz = m * spec.a * spec.b * 1.1;
   const n = Math.max(1, Math.ceil(dt * 240)), h = dt / n;
   // Gear selection.
-  const ratio = () => (s.gear < 0 ? -3.2 : spec.gears[s.gear - 1]) * spec.final;
+  const final = spec.final * (PARTS.gearing[setup.gearing] || 1);
+  const ratio = () => (s.gear < 0 ? -3.2 : spec.gears[s.gear - 1]) * final;
   const change = g => { s.gear = g; s.shift = .18; s.shifted = true; };
   if (aids.automatic) {
     if (s.gear > 0 && c.brake > .1 && car.v < .5 && !c.gas) change(-1);
     else if (s.gear < 0 && c.gas > .1 && car.v > -.5) change(1);
     else if (s.gear > 0 && s.shift <= 0) {
       if (s.rpm > spec.redline * .95 && s.gear < spec.gears.length && !s.spin) change(s.gear + 1);
-      else if (s.gear > 1 && Math.abs(car.v) / R * spec.gears[s.gear - 2] * spec.final * 9.55 < spec.redline * (c.gas > .5 ? .72 : .55)) change(s.gear - 1);
+      else if (s.gear > 1 && Math.abs(car.v) / R * spec.gears[s.gear - 2] * final * 9.55 < spec.redline * (c.gas > .5 ? .72 : .55)) change(s.gear - 1);
     }
   } else {
     if (c.up && s.gear < spec.gears.length) change(s.gear < 0 ? 1 : s.gear + 1);
@@ -51,10 +63,10 @@ export function simulate(dt, car, s, spec, setup, env, c, aids) {
     let curve = spec.aspiration === 'Turbo' ? .62 + .5 * s.boost : spec.aspiration === 'Supercharged' ? .82 + .18 * x : .68 + 1.25 * x - 1.05 * x * x + .05;
     const limiter = wheelRpm >= spec.redline ? 0 : 1;
     const wear = s.water > 118 ? .85 : 1;
-    let engine = spec.torque * curve * PARTS.engine[setup.engine] * gas * limiter * wear;
+    let engine = spec.torque * curve * PARTS.engine[setup.engine] * (PARTS.boost[setup.boost] || 1) * gas * limiter * wear;
     let fx = s.shift > 0 ? 0 : (engine - (1 - gas) * 70 * x) * ratio() * .88 / R;
     if (speed < .5 && !gas) fx = 0;
-    if (c.nitro) fx += 5200;
+    if (c.nitro) fx += 5200 * (PARTS.nitro[setup.nitro] || 1);
     // Loads: static split, longitudinal transfer and downforce.
     const down = aero.down * vx * vx;
     const transfer = m * s.ax * spec.h / L;

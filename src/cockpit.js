@@ -45,7 +45,7 @@ export function createCockpit(renderer, scene) {
       wipers.forEach((w, i) => w.rotation.z = d.wet > .5 ? 1.45 - Math.abs(Math.sin(t * 2.6)) * 1.7 : 1.5);
       ctx.fillStyle = '#05070b'; ctx.fillRect(0, 0, 512, 192); ctx.textAlign = 'center';
       gauge(95, 95, 72, d.rpm / d.redline, 'RPM x1000', (d.rpm / 1000).toFixed(1), d.rpm > d.redline * .92);
-      gauge(417, 95, 72, d.speed / 360, 'km/h', Math.round(d.speed));
+      gauge(417, 95, 72, d.speed / 320, 'MPH', Math.round(d.speed));
       ctx.fillStyle = '#fff'; ctx.font = '900 76px system-ui'; ctx.fillText(d.gear < 0 ? 'R' : d.gear, 256, 92);
       ctx.font = '600 16px system-ui';
       ctx.fillStyle = d.water > 115 ? '#ff4438' : '#8fa0b5'; ctx.fillText(`H2O ${Math.round(d.water)}°  TYRE ${Math.round(d.tyre)}°`, 256, 122);

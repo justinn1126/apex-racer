@@ -1,6 +1,6 @@
 # Apex Racer
 
-3D arcade racing: three circuits, five rivals, drifting and nitro, championship, time trial with ghost, three cars.
+3D arcade racing: three circuits, five rivals, drifting and nitro, championship, time trial with ghost, ten cars with different bodies, MPH speedometer and tuning.
 
 ## Run
 Host the folder on any web server (GitHub Pages works), or run `python -m http.server` and open http://localhost:8000.
@@ -19,3 +19,6 @@ All sound is synthesised: layered engine and exhaust that follow RPM (a differen
 
 ## Weather and graphics
 Settings, Weather: Track, Dynamic, Clear, Rain or Snow. Rain darkens the road, forms puddles and lengthens braking; snow cuts grip further. HDR rendering with screen-space reflections, ambient occlusion, height fog with sun scattering, light shafts, a sky-driven environment map and drops on the windscreen. WebGL has no hardware ray tracing or true real-time global illumination, so these are screen-space and image-based approximations.
+
+## Drag racing
+1/8, 1/4, 1/2 and 1 mile against one rival, with a starting tree, launch revs, shift timing (E, RB or SHIFT), trap speed, reaction time and best times.
