@@ -13,3 +13,9 @@ Touch: on-screen buttons.
 ## Sim handling
 Off by default; turn it on in Settings. Tyre slip model with weight transfer and downforce, engine and six-speed gearbox (natural, turbo, supercharged), traction control, ABS, stability control, tyre and water temperature, tuning parts, cockpit view with working mirror and gauges. The original handling is the default. Gears: Q/E or LB/RB. Lights: L or D-pad left.
 Visual effects: tyre smoke, skid marks, rain spray, barrier sparks, moving clouds and crash damage (can be turned off in Settings).
+
+## Audio
+All sound is synthesised: layered engine and exhaust that follow RPM (a different voice per car), turbo spool and blow-off, supercharger whine, gear shifts, tyre squeal, brakes, kerb and suspension knocks, road surface, wind, rain, muffled cockpit sound, and Doppler with stereo panning for rivals.
+
+## Weather and graphics
+Settings, Weather: Track, Dynamic, Clear, Rain or Snow. Rain darkens the road, forms puddles and lengthens braking; snow cuts grip further. HDR rendering with screen-space reflections, ambient occlusion, height fog with sun scattering, light shafts, a sky-driven environment map and drops on the windscreen. WebGL has no hardware ray tracing or true real-time global illumination, so these are screen-space and image-based approximations.

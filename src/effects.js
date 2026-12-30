@@ -26,7 +26,7 @@ export function createEffects(scene) {
       clear() { pos.fill(-999); p.forEach(q => q.life = 0); geo.attributes.position.needsUpdate = true; }
     };
   };
-  const smoke = pool(PUFFS, 2.2, 0xcfd3d8, .28), spray = pool(PUFFS * 2, 1.1, 0xaebfd8, .3), sparks = pool(200, .15, 0xffb040, 1, THREE.AdditiveBlending);
+  const smoke = pool(PUFFS, 2.2, 0xcfd3d8, .28), spray = pool(PUFFS * 2, .65, 0xaebfd8, .22), sparks = pool(200, .15, 0xffb040, 1, THREE.AdditiveBlending);
   // Skid marks: a ring buffer of small quads laid on the road.
   const mpos = new Float32Array(MARKS * 18), mgeo = new THREE.BufferGeometry(); mgeo.setAttribute('position', new THREE.BufferAttribute(mpos, 3));
   const marks = new THREE.Mesh(mgeo, new THREE.MeshBasicMaterial({ color: 0x050505, transparent: true, opacity: .42, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }));
@@ -34,11 +34,12 @@ export function createEffects(scene) {
   const rnd = k => (Math.random() - .5) * k;
   return {
     clear() { smoke.clear(); spray.clear(); sparks.clear(); mpos.fill(0); mgeo.attributes.position.needsUpdate = true; mark = 0; last = [null, null]; },
-    car(car, wet, isPlayer) {
+    car(car, wet, isPlayer, snow = 0) {
       const speed = Math.abs(car.v), f = new V(Math.sin(car.heading), 0, Math.cos(car.heading)), side = new V(f.z, 0, -f.x);
       const wheels = [-.95, .95].map(s => car.pos.clone().addScaledVector(f, -1.45).addScaledVector(side, s).add(new V(0, .09, 0)));
       const sliding = car.skid > .03;
       wheels.forEach((w, i) => {
+        if (snow > .2 && speed > 10 && Math.random() < snow * .7) spray.emit(w, -f.x * speed * .08 + rnd(3), 1 + Math.random() * 2, -f.z * speed * .08 + rnd(3), .6);
         if (sliding && wet < .5) smoke.emit(w, rnd(2), .8 + Math.random(), rnd(2), .9);
         if (wet > .2 && speed > 15 && Math.random() < wet * .8) spray.emit(w, -f.x * speed * .12 + rnd(3), 1 + Math.random() * speed * .05, -f.z * speed * .12 + rnd(3), .55);
         if (!isPlayer) return;

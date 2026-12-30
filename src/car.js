@@ -49,12 +49,12 @@ export class Car {
   }
   update(dt, track, c, t) {
     if (this.sim) return this.updateSim(dt, track, c, t);
-    const wet = track.def.wet, grip = this.spec.grip * (1 - wet * .2);
+    const wet = track.def.wet, snow = track.def.snow || 0, grip = this.spec.grip * (1 - wet * .2) * (1 - snow * .45);
     const drifting = c.drift && this.v > 18 && Math.abs(c.steer) > .2;
     this.boosting = c.nitro && this.nitro > .02 && this.v > 5;
     const top = this.spec.top * (this.boosting ? 1.22 : 1);
-    let a = c.gas * this.spec.accel * Math.max(0, 1 - (this.v / top) ** 2) + (this.boosting ? 14 : 0);
-    if (c.brake) a -= this.v > 1 ? 34 * grip * c.brake : 8 * c.brake;
+    let a = c.gas * (1 - snow * .35) * this.spec.accel * Math.max(0, 1 - (this.v / top) ** 2) + (this.boosting ? 14 : 0);
+    if (c.brake) a -= this.v > 1 ? 34 * grip * (1 - wet * .18) * c.brake : 8 * c.brake;
     a -= this.v * .05 + track.samples[this.idx].slope * 9 + (drifting ? 4 : 0);
     if (this.v > top) a -= 10;
     this.v = Math.max(-12, this.v + a * dt);
@@ -63,7 +63,7 @@ export class Car {
     // Turn rate falls with speed; drifting trades grip for rotation.
     const rate = Math.min(1, Math.abs(this.v) / 8) * (2.5 / (1 + Math.abs(this.v) * .022)) * (drifting ? 1.45 : 1) * grip;
     this.heading -= this.steer * rate * Math.sign(this.v) * dt;
-    this.lat += ((drifting ? -this.steer * this.v * .32 : 0) - this.lat) * Math.min(1, dt * (drifting ? 3 : 7 * grip));
+    this.lat += ((drifting ? -this.steer * this.v * .32 : -this.steer * this.v * .14 * snow) - this.lat) * Math.min(1, dt * (drifting ? 3 : 7 * grip));
     const fx = Math.sin(this.heading), fz = Math.cos(this.heading);
     this.pos.x += (fx * this.v + fz * this.lat) * dt; this.pos.z += (fz * this.v - fx * this.lat) * dt;
     this.settle(dt, track, c, t, a, drifting ? .12 : c.brake && this.v > 25 ? .08 : 0, this.steer * Math.min(1, this.v / 40) * .045);
@@ -72,7 +72,7 @@ export class Car {
     const s = track.samples[this.idx], off = Math.abs((this.pos.x - s.p.x) * s.side.x + (this.pos.z - s.p.z) * s.side.z);
     this.steer += (c.steer - this.steer) * Math.min(1, dt * (Math.abs(c.steer) < Math.abs(this.steer) ? 10 : 6));
     this.boosting = c.nitro && this.nitro > .02 && this.v > 5;
-    simulate(dt, this, this.sim, this.mech, this.setup, { wet: track.def.wet, grass: off > HALF + 1.4, slope: s.slope }, { ...c, steer: this.steer, handbrake: c.drift, nitro: this.boosting }, this.aids);
+    simulate(dt, this, this.sim, this.mech, this.setup, { wet: track.def.wet, snow: track.def.snow || 0, grass: off > HALF + 1.4, slope: s.slope }, { ...c, steer: this.steer, handbrake: c.drift, nitro: this.boosting }, this.aids);
     this.nitro = Math.max(0, Math.min(1, this.nitro + (this.boosting ? -.32 : this.sim.slip > .15 ? .18 : .025) * dt));
     const fx = Math.sin(this.heading), fz = Math.cos(this.heading);
     this.pos.x += (fx * this.v + fz * this.lat) * dt; this.pos.z += (fz * this.v - fx * this.lat) * dt;
@@ -116,7 +116,7 @@ export class Car {
     const tx = target.p.x + target.side.x * line, tz = target.p.z + target.side.z * line;
     let d = Math.atan2(tx - this.pos.x, tz - this.pos.z) - this.heading; d = Math.atan2(Math.sin(d), Math.cos(d));
     // Rivals corner and brake within what the player's chosen handling allows.
-    const real = !!player.sim, lat = real ? 9 * (1 - track.def.wet * .5) : 26 * (1 - track.def.wet * .2), decel = real ? 7 * (1 - track.def.wet * .4) : 22;
+    const real = !!player.sim, snow = track.def.snow || 0, lat = (real ? 9 * (1 - track.def.wet * .5) : 26 * (1 - track.def.wet * .2)) * (1 - snow * .45), decel = (real ? 7 * (1 - track.def.wet * .4) : 22 * (1 - track.def.wet * .18)) * (1 - snow * .45);
     let limit = this.spec.top;
     for (let k = 2; k < 60; k += 3) { const c = Math.abs(s[(this.idx + k) % N].curve); if (c > .002) limit = Math.min(limit, Math.sqrt(lat * this.spec.grip / c + 2 * decel * k * track.step)); }
     const gap = (player.progress - this.progress) * track.step;

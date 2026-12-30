@@ -62,7 +62,7 @@ export function simulate(dt, car, s, spec, setup, env, c, aids) {
     // Grip: tyre compound, water, temperature, and load moved side to side.
     const temp = 1 - Math.min(.18, Math.abs(s.tyre - 90) / 250);
     const lateral = 1 - Math.min(.12, Math.abs(s.ay) * spec.h / 1.6 / G * .18 * susp.roll);
-    const mu = (tyres.dry + (tyres.wet - tyres.dry) * env.wet) * temp * lateral * susp.grip * (env.grass ? .55 : 1);
+    const mu = (tyres.dry + (tyres.wet - tyres.dry) * env.wet) * temp * lateral * susp.grip * (env.grass ? .55 : 1) * (1 - (env.snow || 0) * .55);
     // Drive and brake force at each axle, with traction control and ABS.
     const share = spec.drive === 'AWD' ? .42 : 0;
     let driveF = fx * share, driveR = fx * (1 - share);

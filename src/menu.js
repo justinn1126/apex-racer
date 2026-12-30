@@ -50,9 +50,9 @@ export const menu = {
   settings(ret) {
     const cycle = (key, list) => () => { save[key] = list[(list.indexOf(save[key]) + 1) % list.length]; persist(); volume(); hooks.apply(); const s = sel; menu.settings(ret); sel = s; mark(); };
     const flag = (label, key) => [`${label}: ${save[key] ? 'On' : 'Off'}`, cycle(key, [false, true])];
-    show('SETTINGS', 'Handling and gearbox changes apply from the next race.', [
+    show('SETTINGS', 'Handling, gearbox and weather changes apply from the next race.', [
       [`Handling: ${save.physics}`, cycle('physics', ['Original', 'Sim'])], [`Gearbox: ${save.gearbox}`, cycle('gearbox', ['Automatic', 'Manual'])],
-      flag('Damage', 'damage'), flag('Traction control', 'tc'), flag('ABS', 'abs'), flag('Stability control', 'stability'),
+      [`Weather: ${save.weather}`, cycle('weather', ['Track', 'Dynamic', 'Clear', 'Rain', 'Snow'])], flag('Damage', 'damage'), flag('Traction control', 'tc'), flag('ABS', 'abs'), flag('Stability control', 'stability'),
       [`Graphics: ${save.quality}`, cycle('quality', ['Low', 'Medium', 'High'])], [`Difficulty: ${save.difficulty}`, cycle('difficulty', ['Easy', 'Normal', 'Hard'])],
       [`Laps: ${save.laps}`, cycle('laps', [2, 3, 5])], [`Volume: ${save.volume}%`, cycle('volume', [0, 30, 70, 100])], [`Music: ${save.music}%`, cycle('music', [0, 25, 50, 80])], ['Back', go(ret)]], ret);
   },
