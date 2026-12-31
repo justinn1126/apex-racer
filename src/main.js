@@ -37,7 +37,7 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(1800, 32, 16), new THREE.Sha
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }` }));
-scene.add(sky);
+sky.renderOrder = -1; scene.add(sky);
 const composer = new EffectComposer(renderer); const atmosphere = new AtmospherePass(scene, camera); composer.addPass(atmosphere);
 const weather = createWeather(scene, sun, hemi, sky);
 let envAt = 0, envTarget = null, envKey = '';
@@ -68,7 +68,7 @@ let track = null, trackId = -1, cars = [], player, ghost = null, record = [], st
 function loadTrack(i) {
   const circuit = typeof i === 'number', sunFor = circuit ? i : String(i).startsWith('hhp') ? 1 : 0;
   if (i === trackId) { weather.setTrack(track, sunFor, save.weather); return; }
-  if (track) { scene.remove(track.group); track.group.traverse(o => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose?.(); o.dispose?.(); }); }
+  if (track) { scene.remove(track.group); track.group.traverse(o => { o.geometry?.dispose(); for (const m of [o.material].flat()) { m?.map?.dispose(); m?.dispose(); } o.dispose?.(); }); }
   track = circuit ? buildTrack(i) : i.startsWith('hhp') ? buildParkway(i === 'hhpS') : buildStrip(+i.slice(4)); trackId = i; scene.add(track.group);
   weather.setTrack(track, sunFor, save.weather); envKey = ''; environment();
 }
@@ -317,6 +317,7 @@ renderer.setAnimationLoop(now => {
   const focus = player && state !== 'menu' ? player.pos : camera.position;
   if (track.tree) track.tree(count, state === 'race' || state === 'done');
   const paused = state.startsWith('paused');
+  track.tick?.(paused ? 0 : dt);
   const sunlit = weather.update(paused ? 0 : dt, camera.position);
   sun.target.position.copy(focus); sun.position.copy(focus).addScaledVector(sunlit.sunDir, 120); sky.position.copy(camera.position); sky.material.uniforms.time.value = t;
   if ((envAt -= dt) < 0) { envAt = 6; environment(); }

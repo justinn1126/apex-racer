@@ -1,0 +1,146 @@
+// Plays the whole game in a headless browser. Set SHOTS=1 to save screenshots.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url), { chromium } = require('playwright');
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const three = path.dirname(path.dirname(require.resolve('three')));
+const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const page = await browser.newPage({ viewport: { width: 480, height: 270 } });
+const errors = [];
+page.on('pageerror', e => errors.push(e.message));
+page.on('console', m => { if (m.type() === 'error') errors.push(m.text().slice(0, 300)); });
+// Serve the repository and the pinned three.js without touching the network.
+await page.route('**/*', route => {
+  const url = new URL(route.request().url());
+  if (url.pathname === '/favicon.ico') return route.fulfill({ status: 204, body: '' });
+  const file = url.host === 'cdn.jsdelivr.net' ? path.join(three, url.pathname.split('three@0.170.0/')[1]) : path.join(root, url.pathname);
+  if (!fs.existsSync(file)) { errors.push('missing asset ' + url.pathname); return route.fulfill({ status: 404, body: '' }); }
+  route.fulfill({ body: fs.readFileSync(file), contentType: { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html' }[path.extname(file)] });
+});
+const wait = fn => page.waitForFunction(fn, null, { timeout: 300000 });
+const run = (fn, arg) => page.evaluate(fn, arg);
+const button = text => page.locator('#menu button', { hasText: text }).first().click();
+const racing = () => wait(() => apex.state === 'race');
+const quit = () => run(() => apex.hooks.quit());
+const step = async (name, fn) => {
+  const from = Date.now(); await fn();
+  assert.deepEqual(errors, [], `errors during: ${name}`);
+  console.log(`ok  ${name}  (${Math.round((Date.now() - from) / 1000)}s)`);
+};
+// Changes saved settings from inside the game.
+const settings = values => run(async v => { const m = await import('./src/save.js'); const { setup, ...rest } = v; Object.assign(m.save, rest); Object.assign(m.save.setup, setup || {}); m.persist(); apex.hooks.apply(); }, values);
+// Runs the physics for every car without drawing, so long races finish quickly.
+const simulate = seconds => run(s => {
+  const T = apex.track, P = apex.player; let walls = 0;
+  for (let k = 0; k < s * 60; k++) {
+    for (const c of apex.cars) c.update(1 / 60, T, c.think(T, apex.cars, P, .94), k / 60);
+    if (P.bump > .08) walls++;
+  }
+  return { walls, cars: apex.cars.map(c => ({ name: c.name, lap: c.lap, gone: T.open ? (c.idx - T.startIdx) * T.step : c.progress * T.step, ok: Number.isFinite(c.pos.x + c.pos.z + c.v) })) };
+}, seconds);
+
+await step('game starts and draws the main menu', async () => {
+  await page.goto('http://game.test/index.html');
+  await wait(() => window.apex && document.querySelector('#menu button'));
+  await settings({ quality: 'Low' });
+});
+await step('every menu opens and returns', async () => {
+  for (const name of ['Quick Race', 'Drag Race', 'Henry Hudson Parkway', 'Time Trial', 'Garage', 'Tuning', 'Settings', 'How to Play']) {
+    await button(name);
+    assert.ok(await page.locator('#menu button').count() > 0, name);
+    await button('Back');
+  }
+});
+await step('every car can be selected, tuned and spawned', async () => {
+  const cars = await run(async () => (await import('./src/garage.js')).CARS.map(c => c.name));
+  for (let i = 0; i < cars.length; i++) {
+    await button('Garage'); await button(cars[i]); await button('Back');
+    assert.equal(await run(async () => (await import('./src/save.js')).save.car), i);
+    await run(() => apex.hooks.start(0, 'race'));
+    assert.equal(await run(() => apex.cars.length), 6);
+    await quit();
+  }
+  await settings({ car: 0 });
+  await button('Tuning'); await button('Engine'); await button('Back');
+});
+await step('keyboard controls, cameras, pause and walls', async () => {
+  await run(() => apex.hooks.start(0, 'trial'));
+  await racing();
+  await page.keyboard.down('ArrowUp'); await wait(() => apex.player.v > 15);
+  const heading = await run(() => apex.player.heading);
+  await page.keyboard.down('ArrowLeft'); await wait(() => apex.clock > 3); await page.keyboard.up('ArrowLeft'); await page.keyboard.up('ArrowUp');
+  assert.notEqual(await run(() => apex.player.heading), heading, 'steering turns the car');
+  const speed = await run(() => apex.player.v);
+  await page.keyboard.down('ArrowDown'); await wait(`apex.player.v < ${speed - 5}`); await page.keyboard.up('ArrowDown');
+  for (let i = 0; i < 5; i++) { await page.keyboard.press('KeyC'); await page.waitForTimeout(400); }
+  await page.keyboard.press('KeyP'); await wait(() => apex.state.startsWith('paused'));
+  await button('Resume'); await racing();
+  const off = await run(() => { const T = apex.track, P = apex.player, s = T.samples[P.idx]; P.pos.addScaledVector(s.side, 40); P.update(1 / 60, T, { steer: 0, gas: 0, brake: 0 }, 0); const t = T.samples[P.idx]; return Math.abs((P.pos.x - t.p.x) * t.side.x + (P.pos.z - t.p.z) * t.side.z); });
+  assert.ok(off < 13, 'barriers keep the car on the road');
+  await quit();
+});
+for (const physics of ['Original', 'Sim']) await step(`${physics} handling: every circuit is raceable by all cars`, async () => {
+  await settings({ physics });
+  for (let i = 0; i < 3; i++) {
+    await run(i => apex.hooks.start(i, 'race'), i); await racing();
+    const r = await simulate(240);
+    for (const c of r.cars) assert.ok(c.ok && c.lap >= 2, `${physics} track ${i}: ${c.name} only reached lap ${c.lap}`);
+    await quit();
+  }
+  await settings({ physics: 'Original' });
+});
+await step('a race finishes through the real rules and shows results', async () => {
+  await run(() => { apex.hooks.start(0, 'race'); apex.autopilot = true; }); await racing();
+  await run(() => { const P = apex.player; P.lap = 2; P.place(apex.track, apex.track.samples.length - 10, 0); P.v = 40; P.lapStart = 0; });
+  await wait(() => apex.state === 'done');
+  assert.match(await page.locator('#menu').innerText(), /WIN|FINISHED|P\d/i);
+  await run(() => { apex.autopilot = false; }); await button('Main Menu');
+});
+await step('championship starts', async () => { await button('Championship'); await racing(); await quit(); });
+await step('every drag length finishes', async () => {
+  for (let i = 0; i < 4; i++) {
+    await run(i => { apex.autopilot = true; apex.hooks.drag(i); }, i);
+    await wait(() => apex.state === 'done');
+    assert.match(await page.locator('#menu').innerText(), /Trap speed/);
+  }
+  await run(() => { apex.autopilot = false; }); await quit();
+});
+await step('parkway drives end to end both ways, then other tracks still load', async () => {
+  for (const [dir, miles] of [['N', 10.91], ['S', 10.64]]) {
+    await run(d => apex.hooks.parkway(d), dir); await racing();
+    assert.ok(Math.abs(await run(() => apex.track.length / 1609.34) - miles) < .05, 'true length');
+    const r = await simulate(330);
+    for (const c of r.cars) assert.ok(c.ok && c.gone > miles * 1609 - 100, `${dir}: ${c.name} stopped at ${Math.round(c.gone)} m`);
+    assert.equal(r.walls, 0, 'the computer driver never hits a wall');
+    await page.waitForTimeout(500); await quit();
+  }
+  await run(() => apex.hooks.parkway('N', true)); await racing();
+  assert.equal(await run(() => apex.cars.length), 1, 'free drive has no rivals');
+  await quit();
+  await run(() => apex.hooks.start(1, 'race')); await racing(); await quit();
+});
+await step('every weather and graphics setting renders', async () => {
+  for (const [weather, quality] of [['Rain', 'High'], ['Snow', 'Medium'], ['Clear', 'Low'], ['Dynamic', 'Low'], ['Track', 'Low']]) {
+    await settings({ weather, quality });
+    await run(() => apex.hooks.start(0, 'race')); await racing(); await page.waitForTimeout(500); await quit();
+  }
+});
+await step('saves survive a reload', async () => {
+  await settings({ car: 3, color: 2 });
+  await page.reload(); await wait(() => window.apex);
+  assert.deepEqual(await run(async () => { const { save } = await import('./src/save.js'); return [save.car, save.color]; }), [3, 2]);
+});
+await step('performance budget: scenery work per frame', async () => {
+  // Frame rate cannot be measured without a graphics card, so the amount drawn is limited instead.
+  for (const id of ['circuit', 'parkway']) {
+    await run(id => id === 'circuit' ? apex.hooks.start(1, 'race') : apex.hooks.parkway('N'), id); await racing();
+    const meshes = await run(() => { let n = 0; apex.track.group.traverse(o => { if (o.isMesh) n++; }); return n; });
+    assert.ok(meshes < 2500, `${id} has ${meshes} meshes`);
+    await quit();
+  }
+});
+await browser.close();
+console.log('game tests passed');
