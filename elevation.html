@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Apex Racer: elevation collector</title>
+<style>
+body{margin:0;padding:24px;background:#0b0d12;color:#fff;font:18px/1.5 system-ui}
+button,a.save{display:block;box-sizing:border-box;width:100%;margin:16px 0;padding:18px;border:0;border-radius:8px;background:#ff4d4d;color:#fff;font:700 20px system-ui;text-align:center;text-decoration:none}
+progress{width:100%}
+</style>
+</head>
+<body>
+<h1>Elevation collector</h1>
+<p>This reads ground heights beside the Henry Hudson Parkway from the US Geological Survey and saves them to one file. Keep this page open; it takes several minutes.</p>
+<button id="go">Start</button>
+<progress id="bar" max="1" value="0"></progress>
+<p id="say"></p>
+<div id="done"></div>
+<script type="module">
+import { ORIGIN, NORTHBOUND } from './src/hhp-data.js';
+const $ = id => document.getElementById(id), KEY = 'apex-elevation-v1';
+const OFFSETS = [-300, -180, -100, -50, -20, 20, 50, 100, 180, 300], STEP = 40;
+
+// Points across the road every STEP metres. Offsets are metres to the right of northbound travel.
+function points() {
+  const out = [];
+  let along = 0, next = 0;
+  for (let i = 0; i < NORTHBOUND.length - 1; i++) {
+    const [ax, az] = NORTHBOUND[i], [bx, bz] = NORTHBOUND[i + 1], len = Math.hypot(bx - ax, bz - az);
+    for (; next < along + len; next += STEP) {
+      const u = (next - along) / len, x = ax + (bx - ax) * u, z = az + (bz - az) * u;
+      for (const o of OFFSETS) {
+        const px = x - (bz - az) / len * o, pz = z + (bx - ax) / len * o;
+        out.push([next, o, +(ORIGIN.lat + pz / ORIGIN.my).toFixed(6), +(ORIGIN.lon - px / ORIGIN.mx).toFixed(6)]);
+      }
+    }
+    along += len;
+  }
+  return out;
+}
+
+const wait = ms => new Promise(r => setTimeout(r, ms));
+async function json(url) {
+  const r = await fetch(url, { signal: AbortSignal.timeout(30000) });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+}
+async function usgs([, , lat, lon]) {
+  const value = Number((await json(`https://epqs.nationalmap.gov/v1/json?x=${lon}&y=${lat}&wkid=4326&units=Meters&includeDate=false`)).value);
+  if (!Number.isFinite(value) || value < -1000) throw new Error('no value');
+  return value;
+}
+
+$('go').onclick = async () => {
+  $('go').hidden = true;
+  const all = points(), got = new Array(all.length).fill(null);
+  try { JSON.parse(localStorage.getItem(KEY) || '[]').forEach((v, i) => { got[i] = v; }); } catch { /* storage unavailable */ }
+  let source = 'USGS 3DEP (EPQS)';
+  const report = () => { const n = got.filter(v => v !== null).length; $('bar').value = n / all.length; $('say').textContent = `${n} of ${all.length} points`; };
+  const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(got)); } catch { /* storage unavailable */ } };
+  try {
+    const first = got.findIndex(v => v === null);
+    if (first >= 0) got[first] = await usgs(all[first]);
+    let next = 0;
+    await Promise.all(Array.from({ length: 6 }, async () => {
+      while (next < all.length) {
+        const i = next++;
+        for (let tries = 0; got[i] === null && tries < 4; tries++) {
+          try { got[i] = await usgs(all[i]); } catch { await wait(1000 * (tries + 1)); }
+        }
+        if (i % 25 === 0) { report(); keep(); }
+      }
+    }));
+  } catch (e) {
+    // The survey cannot be reached from this browser: use the coarser worldwide model instead.
+    source = 'Copernicus 90 m (Open-Meteo)';
+    got.fill(null);
+    $('say').textContent = `USGS did not answer (${e.message}). Using a coarser source…`;
+    try {
+      for (let i = 0; i < all.length; i += 100) {
+        const part = all.slice(i, i + 100);
+        const d = await json(`https://api.open-meteo.com/v1/elevation?latitude=${part.map(p => p[2])}&longitude=${part.map(p => p[3])}`);
+        d.elevation.forEach((v, k) => { got[i + k] = v; });
+        report(); await wait(700);
+      }
+    } catch (e2) { $('say').textContent = `Neither source answered (${e2.message}). Tap Start to try again, or send a screenshot of this.`; $('go').hidden = false; return; }
+  }
+  report(); keep();
+  const have = got.filter(v => v !== null).length;
+  if (have < all.length * .95) { $('say').textContent += '. Some are missing: tap Start to fetch the rest.'; $('go').hidden = false; return; }
+  const file = new Blob([JSON.stringify({ source, step: STEP, offsets: OFFSETS, points: all.map((p, i) => [...p, got[i]]) })], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.className = 'save'; a.href = URL.createObjectURL(file); a.download = 'hhp-elevation.json'; a.textContent = 'Save the file';
+  $('done').replaceChildren(a);
+  $('say').textContent = `Done (${source}). Save the file and send it to Claude.`;
+};
+</script>
+</body>
+</html>

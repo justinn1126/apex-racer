@@ -167,28 +167,60 @@ export function buildParkway(southbound) {
   tick(0);
   // Street lamps.
   for (let i = 0; i < n; i += 14) { const s = samples[i], side = i % 28 ? 1 : -1, x = s.p.x + s.side.x * side * (HALF + 3.4), z = s.p.z + s.side.z * side * (HALF + 3.4); put(pole, post, x, s.p.y + 4.5, z, 1, 9, 1); put(ball, bulb, x, s.p.y + 9, z, .35, .25, .35); }
-  // Signs. A panel is drawn once on a canvas; rows are [text, size].
-  const panel = (w, h, background, ink, rows, tab) => {
+  // Signs, laid out like US highway guide signs: white border, rounded corners, a numbered exit tab on the
+  // upper right, and a yellow strip for lanes that must leave. A panel is drawn once; rows are [text, size].
+  const FONT = '"Overpass", "Highway Gothic", "Roboto Condensed", "Arial Narrow", Arial, sans-serif';
+  const panel = (w, h, background, ink, rows, tab, only) => {
     const tex = canvasTex(512, Math.round(512 * h / w), c => {
-      const H = c.canvas.height, top = tab ? H * .24 : 0;
-      c.fillStyle = background;
-      if (tab) c.fillRect(322, 0, 190, top + 4);
-      c.fillRect(0, top, 512, H - top);
-      c.strokeStyle = ink; c.lineWidth = 6; c.strokeRect(8, top + 8, 496, H - top - 16);
-      c.fillStyle = ink; c.textAlign = 'center'; c.textBaseline = 'middle';
-      if (tab) { c.font = `700 ${Math.round(top * .62)}px system-ui`; c.fillText(tab, 417, top * .55, 176); }
-      const total = rows.reduce((a, r) => a + r[1] * 1.25, 0); let y = top + (H - top - total) / 2;
-      for (const [text, size] of rows) { c.font = `700 ${size}px system-ui`; c.fillText(text, 256, y + size * .65, 470); y += size * 1.25; }
+      const H = c.canvas.height, top = tab ? H * .2 : 0, strip = only ? H * .24 : 0;
+      const plate = (x, y, pw, ph, fill, edge) => { c.fillStyle = fill; c.beginPath(); c.roundRect(x, y, pw, ph, 18); c.fill(); c.strokeStyle = edge; c.lineWidth = 6; c.beginPath(); c.roundRect(x + 7, y + 7, pw - 14, ph - 14, 12); c.stroke(); };
+      if (tab) plate(302, 0, 210, top + 22, background, ink);
+      plate(0, top, 512, H - top, background, ink);
+      c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = ink;
+      if (tab) { c.font = `700 ${Math.round(top * .66)}px ${FONT}`; c.fillText(tab, 407, top * .56, 182); }
+      if (only) {
+        c.fillStyle = '#f7c600'; c.fillRect(13, H - strip - 13, 486, strip);
+        c.fillStyle = '#111'; c.font = `800 ${Math.round(strip * .6)}px ${FONT}`; c.fillText(only, 226, H - 13 - strip / 2, 360);
+        const x = 448, y = H - 13 - strip * .86, a = strip * .72;
+        c.beginPath(); for (const [px, py] of [[-.14, 0], [.14, 0], [.14, .55], [.36, .55], [0, 1], [-.36, .55], [-.14, .55]]) c.lineTo(x + px * a, y + py * a); c.fill();
+      }
+      c.fillStyle = ink;
+      const total = rows.reduce((a, r) => a + r[1] * 1.2, 0); let y = top + (H - top - strip - total) / 2;
+      for (const [text, size] of rows) { c.font = `700 ${size}px ${FONT}`; c.fillText(text, 256, y + size * .62, 466); y += size * 1.2; }
     });
-    const face = new THREE.MeshBasicMaterial({ map: tex, transparent: !!tab }), back = rail;
-    return new THREE.Mesh(new THREE.BoxGeometry(w, h, .14), [back, back, back, back, face, back]);
+    const face = new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: .5 }), back = rail;
+    return new THREE.Mesh(new THREE.BoxGeometry(w, h, .1), [back, back, back, back, face, face]);
+  };
+  // New York state route marker: a white state shield on a black square, under its direction plate.
+  const shield = direction => {
+    const tex = canvasTex(256, 340, c => {
+      c.fillStyle = '#fff'; c.beginPath(); c.roundRect(20, 0, 216, 76, 8); c.fill();
+      c.fillStyle = '#111'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `800 56px ${FONT}`; c.fillText(direction, 128, 40);
+      c.fillRect(0, 84, 256, 256); c.fillStyle = '#fff'; c.beginPath();
+      c.moveTo(36, 112); c.bezierCurveTo(80, 100, 104, 126, 128, 104); c.bezierCurveTo(152, 126, 176, 100, 220, 112); c.bezierCurveTo(250, 200, 214, 290, 128, 320); c.bezierCurveTo(42, 290, 6, 200, 36, 112); c.fill();
+      c.fillStyle = '#111'; c.font = `800 110px ${FONT}`; c.fillText('9A', 128, 205);
+    });
+    const face = new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: .5 });
+    return new THREE.Mesh(new THREE.BoxGeometry(1.5, 2, .06), [rail, rail, rail, rail, face, rail]);
   };
   const holder = i => { const s = samples[i], g = new THREE.Group(); g.position.copy(s.p); g.rotation.y = Math.atan2(s.dir.x, s.dir.z); group.add(g); return g; };
+  // Legs and lattice are one shape, shared by every gantry, with a row of lamps below each sign.
+  const truss = (() => {
+    const span = HALF * 2 + 4, parts = [], bar = (w, h, x, y, tilt = 0) => parts.push(new THREE.BoxGeometry(w, h, .12).rotateZ(tilt).translate(x, y, 0).toNonIndexed());
+    for (const x of [-HALF - 2, HALF + 2]) bar(.45, 10.2, x, 5.1);
+    for (const y of [9.1, 10.2]) bar(span, .14, 0, y);
+    for (let x = -span / 2, k = 0; x < span / 2 - .2; x += 1.1, k++) bar(.08, 1.55, x + .55, 9.65, k % 2 ? .78 : -.78);
+    const g = new THREE.BufferGeometry();
+    for (const name of ['position', 'normal', 'uv']) g.setAttribute(name, new THREE.Float32BufferAttribute(parts.flatMap(p => [...p.attributes[name].array]), name === 'uv' ? 2 : 3));
+    return g;
+  })();
+  const lamp = new THREE.BoxGeometry(.5, .14, .5);
   // Overhead gantry. The panel hangs on the side of the road the exit leaves from (the right).
   const gantry = (i, sign, offset = 0) => {
     const g = holder(i);
-    for (const x of [-HALF - 2, HALF + 2]) mesh(new THREE.BoxGeometry(.4, 10, .4), rail, new V(x, 5, 0), g);
-    mesh(new THREE.BoxGeometry(HALF * 2 + 4, .3, .3), rail, new V(0, 9.8, 0), g);
+    for (const x of [-HALF - 2, HALF + 2]) mesh(new THREE.BoxGeometry(.9, .5, .9), stoneTrim, new V(x, .25, 0), g);
+    mesh(truss, rail, new V(), g);
+    for (const x of [-3.6, 0, 3.6]) mesh(lamp, rail, new V(offset + x, 5.2, -.8), g);
     sign.position.set(offset, 7.7, -.3); sign.rotation.y = Math.PI; g.add(sign);
   };
   // A sign on a post beside the right shoulder.
@@ -205,6 +237,41 @@ export function buildParkway(southbound) {
   const way = southbound ? -1 : 1, taken = [];
   // Keep signs clear of the overpasses, the start and each other.
   const free = i => { let k = THREE.MathUtils.clamp(i, startIdx + 25, finishIdx - 40); for (let tries = 0; tries < 12 && [...arches, ...taken].some(a => Math.abs(a - k) < 16); tries++) k -= 17; return Math.max(startIdx + 25, k); };
+  // Where a mapped ramp actually splits from the right side of the road.
+  const forks = [];
+  for (const r of city.ramps) {
+    let at = -1, near = 1e18;
+    samples.forEach((s, i) => { const d = (s.p.x - r.path[0].p.x) ** 2 + (s.p.z - r.path[0].p.z) ** 2; if (d < near) { near = d; at = i; } });
+    if (near > 15 * 15) continue;
+    for (const q of r.path) {
+      let i = at, best = 1e18;
+      for (let k = Math.max(0, at - 5); k < Math.min(n, at + 90); k++) { const d = (samples[k].p.x - q.p.x) ** 2 + (samples[k].p.z - q.p.z) ** 2; if (d < best) { best = d; i = k; } }
+      const s = samples[i], across = (q.p.x - s.p.x) * s.side.x + (q.p.z - s.p.z) * s.side.z;
+      if (across < -3) break;
+      if (across > HALF + r.half + .5) { if (i > at) forks.push({ from: at, i, across }); break; }
+    }
+  }
+  const goreNear = i => forks.filter(f => Math.abs(f.from - i) < 90).sort((a, b) => Math.abs(a.from - i) - Math.abs(b.from - i))[0];
+  // The painted wedge, dotted lane line, crash cushion and arrow sign where a ramp peels away.
+  const stripes = std({ map: canvasTex(64, 64, c => { c.strokeStyle = '#e8e6dc'; c.lineWidth = 10; for (let k = -64; k < 128; k += 32) { c.beginPath(); c.moveTo(k, 64); c.lineTo(k + 32, 0); c.stroke(); } }), transparent: true, alphaTest: .4, polygonOffset: true, polygonOffsetFactor: -2 });
+  const dots = std({ map: canvasTex(8, 64, c => { c.fillStyle = '#eceae2'; c.fillRect(0, 0, 8, 26); }), transparent: true, alphaTest: .4 });
+  const yellow = std({ color: 0xf2b705, roughness: .6 }), barrel = new THREE.CylinderGeometry(.45, .45, 1, 12);
+  const gore = ({ i }, no) => {
+    const from = Math.max(0, i - 14);
+    for (let k = from; k < i; k++) {
+      const u = (k - from) / (i - from), v = (k + 1 - from) / (i - from);
+      const a = samples[k], b = samples[k + 1], pos = [], uv = [];
+      for (const [s, w, t] of [[a, u, k], [a, 0, k], [b, v, k + 1], [a, 0, k], [b, 0, k + 1], [b, v, k + 1]]) { const o = HALF - .3 + w * 2.4; pos.push(s.p.x + s.side.x * o, s.p.y + .05, s.p.z + s.side.z * o); uv.push(o / 2, t * STEP / 2); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals();
+      group.add(new THREE.Mesh(g, stripes));
+    }
+    ribbon(samples.slice(Math.max(0, i - 90), from + 1), HALF - 3.7, HALF - 3.45, .045, .045, dots, 9);
+    const s = samples[i], x = s.p.x + s.side.x * (HALF + 1.6), z = s.p.z + s.side.z * (HALF + 1.6);
+    for (let k = 0; k < 3; k++) put(barrel, k === 1 ? dark : yellow, x + s.dir.x * k * 1.1, s.p.y + .55, z + s.dir.z * k * 1.1, 1, 1.1, 1);
+    const post = holder(Math.min(n - 1, i + 2)), board = panel(2.8, 2.4, sign, '#fff', [['EXIT ' + no, 120], ['\u2197', 190]]);
+    mesh(new THREE.BoxGeometry(.16, 2.2, .16), rail, new V(-(HALF + 1.7), 1.1, 0), post);
+    board.position.set(-(HALF + 1.7), 3.3, -.12); board.rotation.y = Math.PI; post.add(board);
+  };
   for (const [mile, nbNo, sbNo, first, second, sbName] of EXITS) {
     const no = southbound ? sbNo : nbNo; if (!no) continue;
     const name = southbound && sbName ? sbName : first, rows = second ? [[name, 56], [second, 46]] : [[name, 62]];
@@ -215,17 +282,18 @@ export function buildParkway(southbound) {
       let best = 0, near = 1e18; samples.forEach((s, i) => { const d = (s.p.x - x) ** 2 + (s.p.z - z) ** 2; if (d < near) { near = d; best = i; } });
       if (near < 100 && Math.abs(best - guess) < nearest) { nearest = Math.abs(best - guess); at0 = best; }
     }
-    const before = at0 - way * 0 - Math.round(402 / step);
-    if (before > startIdx + 40 && before < finishIdx) { const k = free(before); taken.push(k); gantry(k, panel(11, 4.4, sign, '#fff', [...rows, ['1/4 MILE', 34]], `EXIT ${no}`), -3); }
+    const before = at0 - Math.round(402 / step);
+    if (before > startIdx + 40 && before < finishIdx) { const k = free(before); taken.push(k); gantry(k, panel(11, 4.8, sign, '#fff', [...rows, ['\u00bc MILE', 40]], `EXIT ${no}`), -3); }
     if (at0 > startIdx + 25 && at0 < finishIdx - 30) {
       const k = free(at0); taken.push(k);
-      gantry(k, panel(11, 4.4, sign, '#fff', [...rows, ['EXIT ONLY  ↘', 36]], `EXIT ${no}`), -3);
-      roadside(Math.min(finishIdx, k + 14), panel(2.6, 2, sign, '#fff', [['EXIT ' + no, 130], ['↗', 170]]), 1.8);
+      gantry(k, panel(11, 5.4, sign, '#fff', rows, `EXIT ${no}`, 'EXIT  ONLY'), -3);
+      const g = goreNear(at0);
+      if (g) gore(g, no); else roadside(Math.min(finishIdx, k + 14), panel(2.6, 2.2, sign, '#fff', [['EXIT ' + no, 130], ['\u2197', 170]]), 1.8);
     }
   }
   // Route markers, speed limits, restrictions and the bridge toll.
   const direction = southbound ? 'SOUTH' : 'NORTH';
-  for (let mile = .15; mile < 10.8; mile += 1.3) { const i = indexAt(mile); if (i > startIdx + 30 && i < finishIdx - 30) roadside(free(i + 40), panel(2.2, 2.4, '#ffffff', '#111', [[direction, 90], ['NY 9A', 150], ['Henry Hudson Pkwy', 50]]), 2.4); }
+  for (let mile = .15; mile < 10.8; mile += 1.3) { const i = indexAt(mile); if (i > startIdx + 30 && i < finishIdx - 30) roadside(free(i + 40), shield(direction), 2.4); }
   for (const [mile, mph] of [[.6, 50], [2.6, 50], [5.3, 50], [7.0, 40], [7.9, southbound ? 45 : 40], [8.8, 50], [10.2, 50]]) { const i = indexAt(mile); if (i > startIdx && i < finishIdx) roadside(free(i - 30), panel(1.8, 2.3, '#ffffff', '#111', [['SPEED', 100], ['LIMIT', 100], [String(mph), 250]]), 2.2); }
   roadside(startIdx + 45, panel(3.4, 2.4, '#ffffff', '#111', [['PASSENGER', 80], ['CARS ONLY', 80], ['NO TRUCKS', 80]]));
   const toll = free(indexAt(southbound ? 7.72 : 7.25)); taken.push(toll);
