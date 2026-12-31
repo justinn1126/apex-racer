@@ -6,7 +6,34 @@
 <title>Apex Racer</title>
 <meta name="claude:search" content="Apex Racer is a 3D arcade racing game with three circuits, five computer rivals, drifting, nitro, a championship and ghost laps. It works with Xbox controller, keyboard or touch.">
 <link rel="stylesheet" href="style.css">
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script>
+// Shows startup problems on screen instead of a black page. Plain old JavaScript on purpose.
+(function () {
+  function report(msg) {
+    var box = document.getElementById('boot-error');
+    if (!box) {
+      box = document.createElement('pre'); box.id = 'boot-error';
+      box.style.cssText = 'position:fixed;left:0;top:0;right:0;z-index:99;margin:0;padding:24px;background:#300;color:#fff;font:18px/1.5 monospace;white-space:pre-wrap';
+      box.textContent = 'Apex Racer hit a problem. Take a photo of this screen.\n' + navigator.userAgent + '\n';
+      (document.body || document.documentElement).appendChild(box);
+    }
+    box.textContent += '\n' + msg;
+  }
+  addEventListener('error', function (e) {
+    var t = e.target;
+    if (t && (t.src || t.href)) report('Could not load ' + (t.src || t.href));
+    else report(e.message + ' (' + (e.filename || '?') + ':' + (e.lineno || 0) + ')');
+  }, true);
+  addEventListener('unhandledrejection', function (e) { report(String(e.reason && e.reason.stack || e.reason)); });
+  addEventListener('load', function () {
+    setTimeout(function () {
+      var m = document.getElementById('menu');
+      if (m && !m.firstChild) report('The menu did not start. A game file may be missing or blocked.');
+    }, 15000);
+  });
+})();
+</script>
+<script type="importmap">{"imports":{"three":"./three.module.js","three/addons/postprocessing/":"./"}}</script>
 </head>
 <body>
 <canvas id="view"></canvas>
@@ -20,18 +47,6 @@
   <button data-t="shift">SHIFT</button><button data-t="pause" class="pause">❚❚</button>
 </div>
 <div id="menu"></div>
-<div id="boot" style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;color:#fff;background:#0b0d12;font:16px system-ui;z-index:99;white-space:pre-line">Loading Apex Racer…</div>
-<script>
-// If anything stops the game from starting, say so on screen instead of leaving it black.
-(() => {
-  const boot = document.getElementById('boot');
-  const fail = why => { if (!boot.isConnected) return; boot.textContent = 'Apex Racer could not start.\n\n' + why + '\n\nTry reloading. If it happens again, send a screenshot of this.'; };
-  addEventListener('error', e => fail(e.message || 'A file failed to load: ' + (e.target?.src || e.target?.href || 'unknown')), true);
-  addEventListener('unhandledrejection', e => fail(String(e.reason)));
-  setTimeout(() => window.apex ? boot.remove() : fail('It is taking too long to load. Check your connection.'), 30000);
-  const ready = setInterval(() => { if (window.apex) { boot.remove(); clearInterval(ready); } }, 100);
-})();
-</script>
 <script type="module" src="src/main.js"></script>
 </body>
 </html>
