@@ -1,6 +1,8 @@
 // Car model, shared physics and the computer drivers.
 import * as THREE from 'three';
-import { HALF, N } from './tracks.js';
+import { HALF } from './tracks.js';
+// Circuits wrap around; one-way roads stop at their ends.
+const wrap = (track, i) => track.open ? Math.max(0, Math.min(track.samples.length - 1, i)) : (i + track.samples.length) % track.samples.length;
 import { simulate, createState, DRIVETRAINS, PARTS } from './sim.js';
 const V = THREE.Vector3;
 // Body shapes: side profiles (z, height) for the shell, windows and roof, plus proportions.
@@ -101,8 +103,9 @@ export class Car {
   settle(dt, track, c, t, a, skid, lean) {
     // Find the nearest stretch of road, searching only around the last one.
     let best = this.idx, bd = Infinity;
-    for (let k = -8; k <= 14; k++) { const i = (this.idx + k + N) % N, d = (track.samples[i].p.x - this.pos.x) ** 2 + (track.samples[i].p.z - this.pos.z) ** 2; if (d < bd) { bd = d; best = i; } }
-    if (best < this.idx - N / 2) this.lap++; else if (best > this.idx + N / 2) this.lap--;
+    for (let k = -8; k <= 14; k++) { const i = wrap(track, this.idx + k), d = (track.samples[i].p.x - this.pos.x) ** 2 + (track.samples[i].p.z - this.pos.z) ** 2; if (d < bd) { bd = d; best = i; } }
+    const n = track.samples.length;
+    if (!track.open) { if (best < this.idx - n / 2) this.lap++; else if (best > this.idx + n / 2) this.lap--; }
     this.idx = best;
     const s = track.samples[best], dx = this.pos.x - s.p.x, dz = this.pos.z - s.p.z;
     const off = dx * s.side.x + dz * s.side.z, along = dx * s.dir.x + dz * s.dir.z, limit = HALF + 1.2;
@@ -115,7 +118,7 @@ export class Car {
       if (Math.abs(d) < Math.PI / 2) this.heading += d * .25;
     }
     this.pos.y = s.p.y + s.slope * along;
-    this.progress = this.lap * N + best + along / track.step;
+    this.progress = this.lap * n + best + along / track.step;
     this.skid = skid;
     // Visuals
     const m = this.mesh, u = m.userData;
@@ -127,7 +130,7 @@ export class Car {
   }
   // Racing line: aim ahead, brake for corners, overtake and ease off when far in front.
   think(track, others, player, skill) {
-    const s = track.samples, look = Math.round((10 + this.v * .5) / track.step), target = s[(this.idx + look) % N];
+    const s = track.samples, look = Math.round((10 + this.v * .5) / track.step), target = s[wrap(track, this.idx + look)];
     let line = Math.max(-5, Math.min(5, target.curve * 260)) + Math.sin(this.wobble) * 2;
     for (const o of others) if (o !== this) { const d = o.progress - this.progress; if (d > 0 && d * track.step < 16) { const side = (o.pos.x - s[o.idx].p.x) * s[o.idx].side.x + (o.pos.z - s[o.idx].p.z) * s[o.idx].side.z; line = side > 0 ? side - 4 : side + 4; } }
     line = Math.max(-7, Math.min(7, line));
@@ -136,7 +139,7 @@ export class Car {
     // Rivals corner and brake within what the player's chosen handling allows.
     const real = !!player.sim, snow = track.def.snow || 0, lat = (real ? 9 * (1 - track.def.wet * .5) : 26 * (1 - track.def.wet * .2)) * (1 - snow * .45), decel = (real ? 7 * (1 - track.def.wet * .4) : 22 * (1 - track.def.wet * .18)) * (1 - snow * .45);
     let limit = this.spec.top;
-    for (let k = 2; k < 120; k += 3) { const c = Math.abs(s[(this.idx + k) % N].curve); if (c > .002) limit = Math.min(limit, Math.sqrt(lat * this.spec.grip / c + 2 * decel * k * track.step)); }
+    for (let k = 2; k < 120; k += 3) { const c = Math.abs(s[wrap(track, this.idx + k)].curve); if (c > .002) limit = Math.min(limit, Math.sqrt(lat * this.spec.grip / c + 2 * decel * k * track.step)); }
     const gap = (player.progress - this.progress) * track.step;
     limit *= skill * (1 + Math.max(-.07, Math.min(.07, gap / 1500)));
     return { steer: Math.max(-1, Math.min(1, -d * 2.6)), gas: this.v < limit ? 1 : 0, brake: this.v > limit + 4 ? 1 : 0, drift: false, nitro: gap > 40 && Math.abs(s[this.idx].curve) < .003 };

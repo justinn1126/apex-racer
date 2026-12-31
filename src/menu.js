@@ -29,12 +29,18 @@ export const menu = {
   },
   main() {
     show('APEX RACER', `Championship points: ${save.points}`, [
-      ['Championship', go(() => hooks.championship())], ['Quick Race', go(menu.tracks)], ['Drag Race', go(menu.drag)], ['Time Trial', go(() => menu.tracks(true))],
+      ['Championship', go(() => hooks.championship())], ['Quick Race', go(menu.tracks)], ['Drag Race', go(menu.drag)], ['Henry Hudson Parkway', go(menu.parkway)], ['Time Trial', go(() => menu.tracks(true))],
       ['Garage', go(menu.garage)], ['Tuning', go(menu.tuning)], ['Settings', go(() => menu.settings(menu.main))], ['How to Play', go(menu.help)]]);
   },
   tracks(trial) {
     show(trial ? 'TIME TRIAL' : 'QUICK RACE', trial ? 'Race the clock and your own ghost.' : '', [
       ...TRACKS.map((t, i) => [`${t.name}${save.best[i] ? '  ·  best ' + time(save.best[i]) : ''}`, go(() => hooks.start(i, trial ? 'trial' : 'race'))]), ['Back', go(menu.main)]], menu.main);
+  },
+  parkway() {
+    const best = k => save.best[k] ? '  ·  best ' + time(save.best[k]) : '';
+    show('HENRY HUDSON PARKWAY', 'The real route at true length, about 11 miles. Scenery and heights are approximate.\nMap data © OpenStreetMap contributors', [
+      ['Race Northbound' + best('hhpN'), go(() => hooks.parkway('N'))], ['Race Southbound' + best('hhpS'), go(() => hooks.parkway('S'))],
+      ['Free Drive Northbound', go(() => hooks.parkway('N', true))], ['Free Drive Southbound', go(() => hooks.parkway('S', true))], ['Back', go(menu.main)]], menu.main);
   },
   drag() {
     show('DRAG RACE', 'Hold gas during the countdown and launch with revs at 55–80%.\nShift when the readout turns red: E, RB or the SHIFT button. Nitro still works.', [

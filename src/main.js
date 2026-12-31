@@ -13,6 +13,7 @@ import { save, persist, CARS, COLORS } from './save.js';
 import { sfx, music, carAudio, rivals, virtualDrivetrain, silence, level } from './audio.js';
 import { createCockpit } from './cockpit.js';
 import { tune } from './garage.js';
+import { buildParkway } from './parkway.js';
 import { buildStrip, createBox, gearbox, revLine, launch, LENGTHS } from './drag.js';
 import { createEffects, damage } from './effects.js';
 
@@ -65,11 +66,11 @@ const headlight = new THREE.SpotLight(0xfff1d0, 0, 110, .5, .6, 1); scene.add(he
 let lights = false, shiftUp = false, shiftDown = false;
 let track = null, trackId = -1, cars = [], player, ghost = null, record = [], state = 'menu', mode = 'race', count = 0, clock = 0, t = 0, view = 0, champ = null, finishWait = 0, banner = '', bannerT = 0, lost = 0;
 function loadTrack(i) {
-  const circuit = typeof i === 'number';
-  if (i === trackId) { weather.setTrack(track, circuit ? i : 0, save.weather); return; }
+  const circuit = typeof i === 'number', sunFor = circuit ? i : String(i).startsWith('hhp') ? 1 : 0;
+  if (i === trackId) { weather.setTrack(track, sunFor, save.weather); return; }
   if (track) { scene.remove(track.group); track.group.traverse(o => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose?.(); o.dispose?.(); }); }
-  track = circuit ? buildTrack(i) : buildStrip(+i.slice(4)); trackId = i; scene.add(track.group);
-  weather.setTrack(track, circuit ? i : 0, save.weather); envKey = ''; environment();
+  track = circuit ? buildTrack(i) : i.startsWith('hhp') ? buildParkway(i === 'hhpS') : buildStrip(+i.slice(4)); trackId = i; scene.add(track.group);
+  weather.setTrack(track, sunFor, save.weather); envKey = ''; environment();
 }
 function grid() {
   cars.forEach(c => scene.remove(c.mesh)); if (ghost) scene.remove(ghost); ghost = null;
@@ -84,6 +85,15 @@ function grid() {
     player.baseTop = player.spec.top; player.mesh.add(cockpit.group); lights = track.def.wet > .5 || track.def.snow > .5;
     dragMe = createBox(); dragThem = createBox(); reaction = null; trap = 0;
     rivalDelay = { Easy: .5, Normal: .3, Hard: .16 }[save.difficulty] + Math.random() * .12;
+    return;
+  }
+  if (track.open && mode !== 'drag') {
+    const rivals = mode === 'free' ? 0 : 5;
+    cars = others.slice(0, rivals).map(([nm, col], i) => new Car({ ...rivalSpec, body: CARS[(save.car + i + 1) % CARS.length].body, top: rivalSpec.top * (.96 + i * .012) }, col, nm, true));
+    player = new Car(save.physics === 'Sim' ? { ...CARS[save.car], top: spec.top, drain: spec.drain } : { ...spec }, COLORS[save.color][1], 'You'); cars.push(player);
+    if (save.physics === 'Sim') player.useSim(save.car, { ...save.setup }, { automatic: save.gearbox === 'Automatic', tc: save.tc, abs: save.abs, stability: save.stability });
+    cars.forEach((c, i) => { c.place(track, track.startIdx - i * 3, i % 2 ? 4 : -4); c.lap = 0; scene.add(c.mesh); c.update(0, track, { steer: 0, gas: 0, brake: 0 }, 0); });
+    player.baseTop = player.spec.top; player.mesh.add(cockpit.group); lights = track.def.wet > .5 || track.def.snow > .5;
     return;
   }
   cars = [...rivals.map((n, i) => new Car({ ...rivalSpec, body: CARS[(save.car + i + 1) % CARS.length].body, top: rivalSpec.top * (.96 + i * .012) }, others[i][1], n, true)), player];
@@ -106,6 +116,7 @@ const hooks = {
     loadTrack(i); grid(); menu.hide(); state = 'count'; count = 3.99; clock = 0; record = []; finishWait = 0; lost = 0; $('hud').hidden = false; $('touch').hidden = !('ontouchstart' in window);
     camera.position.copy(player.pos).add(new V(0, 30, -30)); say('', 0);
   },
+  parkway(dir, free) { hooks.start('hhp' + dir, free ? 'free' : 'road'); },
   drag(i) {
     dragLength = i; hooks.start('drag' + i, 'drag');
   },
@@ -156,9 +167,11 @@ function step(dt) {
     let ctl = { steer: 0, gas: 0, brake: 0, drift: false, nitro: false };
     if (racing) ctl = c.ai || c.finished || window.apex.autopilot ? c.think(track, cars, player, c.ai ? skill : .93) : input;
     const lapBefore = c.lap;
+    if (track.open && racing && c.finished) ctl = { steer: ctl.steer, gas: 0, brake: 1, drift: false, nitro: false };
     if (c === player && c.sim && ctl === input) ctl = { ...input, up: shiftUp, down: shiftDown };
     c.update(dt, track, ctl, t);
     if (c === player && c.sim) shiftUp = shiftDown = false;
+    if (track.open && racing && !c.finished && c.idx >= track.finishIdx) { c.finished = clock; if (c === player) sfx.lap(); }
     if (c.lap > lapBefore && racing && !c.finished) {
       if (c.lap > 0) {
         const lapTime = clock - c.lapStart; c.laps.push(lapTime); c.lapStart = clock;
@@ -176,7 +189,7 @@ function step(dt) {
   if (player.bump > .08) { sfx.bump(player.bump); const s = track.samples[player.idx], off = Math.sign((player.pos.x - s.p.x) * s.side.x + (player.pos.z - s.p.z) * s.side.z); hurt(player.bump, player.pos.clone().addScaledVector(s.side, off * 3)); }
   for (const c of cars) effects.car(c, track.def.wet, c === player, track.def.snow);
   if (racing) {
-    if (player.lap >= 0 && !player.finished) record.push([+player.pos.x.toFixed(1), +player.pos.y.toFixed(1), +player.pos.z.toFixed(1), +player.heading.toFixed(2), +(clock - player.lapStart).toFixed(2)]);
+    if (!track.open && player.lap >= 0 && !player.finished) record.push([+player.pos.x.toFixed(1), +player.pos.y.toFixed(1), +player.pos.z.toFixed(1), +player.heading.toFixed(2), +(clock - player.lapStart).toFixed(2)]);
     if (record.length > 12000) record = [];
     // Reset: on request, or after being stuck or facing the wrong way for a while.
     const s = track.samples[player.idx];
@@ -190,9 +203,17 @@ function step(dt) {
     ghost.visible = !!f; if (f) { ghost.position.set(f[0], f[1], f[2]); ghost.rotation.y = f[3]; }
   }
 }
+const pts6 = place => [10, 8, 6, 4, 2, 1][place - 1] || 0;
 function finish() {
   state = 'done'; $('touch').hidden = true; silence();
   const list = order(), place = list.indexOf(player) + 1, best = Math.min(...player.laps);
+  if (track.open) {
+    const time = player.finished, record = !save.best[trackId] || time < save.best[trackId];
+    if (record) save.best[trackId] = time;
+    if (mode === 'road') save.points += pts6(place);
+    persist();
+    return menu.results(mode === 'free' ? 'ARRIVED' : place === 1 ? 'YOU WIN!' : `FINISHED P${place}`, `${track.def.name}\nTime ${menu.time(time)}${record ? '  (new record)' : ''}\nAverage ${Math.round(track.length / time * 2.237)} MPH\nMap data © OpenStreetMap contributors`);
+  }
   if (mode === 'trial') return menu.results('TIME TRIAL', `Total ${menu.time(player.finished)}\nBest lap ${menu.time(best)}\nRecord ${menu.time(save.best[trackId])}`);
   const pts = [10, 8, 6, 4, 2, 1];
   let text = list.map((c, i) => `${i + 1}. ${c.name}  ${c.finished ? menu.time(c.finished) : ''}`).join('\n');
@@ -209,7 +230,7 @@ function finish() {
   menu.results(place === 1 ? 'YOU WIN!' : `FINISHED P${place}`, text + `\n\n+${Math.ceil(pts[place - 1] / 2)} points`);
 }
 function follow(dt) {
-  if (state === 'menu') { const s = track.samples[Math.floor(t * 12) % N]; camera.position.copy(s.p).addScaledVector(s.side, 14).add(new V(0, 9, 0)); camera.lookAt(track.samples[(Math.floor(t * 12) + 30) % N].p); return; }
+  if (state === 'menu') { const count = track.samples.length, s = track.samples[Math.floor(t * 12) % count]; camera.position.copy(s.p).addScaledVector(s.side, 14).add(new V(0, 9, 0)); camera.lookAt(track.samples[(Math.floor(t * 12) + 30) % count].p); return; }
   const fwd = new V(Math.sin(player.heading), 0, Math.cos(player.heading));
   if (input.hit.camera) view = (view + 1) % 5; // chase, far, hood, bumper, cockpit
   const inside = view === 4;
@@ -237,6 +258,11 @@ function hud() {
   $('lap').textContent = `LAP ${Math.max(1, Math.min(save.laps, player.lap + 1))}/${save.laps}\n${menu.time(clock)}\n${save.best[trackId] ? 'BEST ' + menu.time(save.best[trackId]) : ''}`;
   const gear = player.sim ? `  ·  ${player.sim.gear < 0 ? 'R' : player.sim.gear}  ·  ${Math.round(player.sim.rpm / 100) * 100} rpm` : '';
   $('speed').textContent = `${Math.round(Math.abs(player.v) * 2.237)} MPH${gear}${player.damage ? `  ·  DMG ${Math.round(player.damage * 100)}%` : ''}`;
+  if (track.open && !dragging) {
+    const gone = Math.max(0, (player.idx - track.startIdx) * track.step);
+    $('lap').textContent = `${(Math.min(gone, track.length) / 1609.34).toFixed(1)} / ${(track.length / 1609.34).toFixed(1)} mi\n${menu.time(clock)}\n${save.best[trackId] ? 'BEST ' + menu.time(save.best[trackId]) : ''}`;
+    if (mode === 'free') $('pos').textContent = '';
+  }
   if (dragging) {
     $('lap').textContent = `${track.label}\n${menu.time(clock)}\n${save.drag[dragLength] ? 'BEST ' + menu.time(save.drag[dragLength]) : ''}`;
     const left = Math.max(0, Math.round((track.finish - player.pos.z) * 3.281));
@@ -248,7 +274,7 @@ function hud() {
   const xs = track.samples.map(s => s.p.x), zs = track.samples.map(s => s.p.z), x0 = Math.min(...xs), z0 = Math.min(...zs), k = 140 / Math.max(Math.max(...xs) - x0, Math.max(...zs) - z0);
   const at = p => [150 - (p.x - x0) * k, 150 - (p.z - z0) * k];
   $('mini').hidden = dragging; mini.clearRect(0, 0, 160, 160); mini.strokeStyle = '#fffc'; mini.lineWidth = 5; mini.beginPath();
-  track.samples.forEach((s, i) => mini[i ? 'lineTo' : 'moveTo'](...at(s.p))); mini.closePath(); mini.stroke();
+  track.samples.forEach((s, i) => mini[i ? 'lineTo' : 'moveTo'](...at(s.p))); if (!track.open) mini.closePath(); mini.stroke();
   for (const c of cars) { mini.fillStyle = c === player ? '#ff3b3b' : '#3ad1ff'; mini.beginPath(); mini.arc(...at(c.pos), c === player ? 7 : 5, 0, 7); mini.fill(); }
 }
 menu.init(hooks); loadTrack(0); apply(); menu.main();
