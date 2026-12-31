@@ -1,0 +1,30 @@
+# Development status
+
+## Branches
+- `main`: stable and playable. GitHub Pages deploys it only after the tests pass. Never push unfinished work here.
+- `development`: all new work and frequent backups.
+
+## Workflow
+1. Work on `development`, commit and push after each meaningful step.
+2. Run `npm install && npm test` (first time also `npx playwright install chromium`).
+3. Only when everything passes, merge into `main`, run the tests again and push.
+4. Update this file, `CHANGELOG.md` and `TODO.md`. The latest commit is `git log -1`.
+
+## Architecture
+Plain ES modules and three.js 0.170.0 from a CDN; no build step.
+- `src/main.js` game loop, modes, camera, HUD
+- `src/car.js` car bodies, Original handling, computer drivers; `src/sim.js` Sim handling
+- `src/garage.js` car list and tuning; `src/drag.js` drag racing
+- `src/tracks.js` circuits; `src/parkway.js` + `src/hhp-data.js` Henry Hudson Parkway
+- `src/weather.js`, `src/render.js`, `src/effects.js`, `src/cockpit.js`, `src/audio.js`, `src/input.js`, `src/menu.js`, `src/save.js`
+
+## Decisions
+- Original handling is the owner's preferred default. Tuning at stock must leave it unchanged (unit test).
+- Parkway shape is 1:1 from OpenStreetMap (ODbL, keep the credit). Heights, scenery and landmarks are approximations.
+- No asset files: graphics and sound are generated in code.
+
+## Limits
+WebGL has no hardware ray tracing or true global illumination. Frame rate on real devices and how the audio sounds have not been checked by a person.
+
+## Next task
+See the first item in `TODO.md`.

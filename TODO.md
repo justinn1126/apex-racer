@@ -1,0 +1,21 @@
+# To do (in order)
+
+Phase 2, graphics
+1. Motion blur, depth of field and colour grading in `src/render.js`, with a setting to turn them off.
+2. Day/night cycle for circuits and the parkway.
+3. Road wear, patches and permanent tyre marks; better trees.
+
+Phase 3, vehicles
+4. Brake lights, indicators, mirrors, more detailed wheels, exhaust smoke, visible suspension travel.
+5. Per-car cockpit styles.
+
+Phase 4 and 5, world and traffic
+6. Parkway ramps, tunnels and gas stations; an open area to explore freely.
+7. Traffic on the player's side with collisions, lane changes and braking; traffic lights need city streets first.
+
+Phase 7, customisation
+8. Wheels, body kits, spoilers, metallic finishes; career money.
+
+Ongoing
+- Check frame rate on the owner's phone and add level of detail if needed.
+- The owner can protect `main` in GitHub: Settings, Branches, require the "test" check.
