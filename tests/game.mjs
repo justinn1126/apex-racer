@@ -36,8 +36,10 @@ const settings = values => run(async v => { const m = await import('./src/save.j
 const simulate = seconds => run(s => {
   const T = apex.track, P = apex.player; let walls = 0;
   for (let k = 0; k < s * 60; k++) {
-    for (const c of apex.cars) c.update(1 / 60, T, c.think(T, apex.cars, P, .94), k / 60);
-    if (P.bump > .08) walls++;
+    // On a one-way road, cars brake to a stop once past the finish, as they do in a real race.
+    const done = c => T.open && c.idx >= T.finishIdx;
+    for (const c of apex.cars) c.update(1 / 60, T, done(c) ? { steer: c.think(T, apex.cars, P, .94).steer, gas: 0, brake: c.v > 1 ? 1 : 0 } : c.think(T, apex.cars, P, .94), k / 60);
+    if (P.bump > .08 && !done(P)) walls++;
   }
   return { walls, cars: apex.cars.map(c => ({ name: c.name, lap: c.lap, gone: T.open ? (c.idx - T.startIdx) * T.step : c.progress * T.step, ok: Number.isFinite(c.pos.x + c.pos.z + c.v) })) };
 }, seconds);

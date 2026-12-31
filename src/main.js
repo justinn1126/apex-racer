@@ -68,7 +68,7 @@ let track = null, trackId = -1, cars = [], player, ghost = null, record = [], st
 function loadTrack(i) {
   const circuit = typeof i === 'number', sunFor = circuit ? i : String(i).startsWith('hhp') ? 1 : 0;
   if (i === trackId) { weather.setTrack(track, sunFor, save.weather); return; }
-  if (track) { scene.remove(track.group); track.group.traverse(o => { o.geometry?.dispose(); for (const m of [o.material].flat()) { m?.map?.dispose(); m?.dispose(); } o.dispose?.(); }); }
+  if (track) { scene.remove(track.group); track.group.traverse(o => { o.geometry?.dispose(); for (const m of [o.material].flat()) { m?.map?.dispose(); m?.uniforms?.map?.value?.dispose?.(); m?.dispose(); } o.dispose?.(); }); }
   track = circuit ? buildTrack(i) : i.startsWith('hhp') ? buildParkway(i === 'hhpS') : buildStrip(+i.slice(4)); trackId = i; scene.add(track.group);
   weather.setTrack(track, sunFor, save.weather); envKey = ''; environment();
 }
@@ -319,7 +319,7 @@ renderer.setAnimationLoop(now => {
   const paused = state.startsWith('paused');
   track.tick?.(paused ? 0 : dt);
   const sunlit = weather.update(paused ? 0 : dt, camera.position);
-  sun.target.position.copy(focus); sun.position.copy(focus).addScaledVector(sunlit.sunDir, 120); sky.position.copy(camera.position); sky.material.uniforms.time.value = t;
+  sun.target.position.copy(focus); sun.position.copy(focus).addScaledVector(sunlit.sunDir, 120); sky.position.copy(camera.position); track.backdrop?.follow(camera, sky.material.uniforms.low.value); sky.material.uniforms.time.value = t;
   if ((envAt -= dt) < 0) { envAt = 6; environment(); }
   if (player) headlight.intensity = lights && state !== 'menu' ? (weather.base.night ? 120 : weather.now.over > .4 ? 45 : 30) : 0;
   atmosphere.update(sunlit, t, state !== 'menu' && (view === 4 || view === 2) ? sunlit.now.rain : 0);

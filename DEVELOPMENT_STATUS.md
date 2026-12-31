@@ -15,7 +15,7 @@ Plain ES modules and three.js 0.170.0 from a CDN; no build step.
 - `src/main.js` game loop, modes, camera, HUD
 - `src/car.js` car bodies, Original handling, computer drivers; `src/sim.js` Sim handling
 - `src/garage.js` car list and tuning; `src/drag.js` drag racing
-- `src/tracks.js` circuits; `src/parkway.js` + `src/hhp-data.js` Henry Hudson Parkway
+- `src/tracks.js` circuits; `src/parkway.js` + `src/hhp-data.js` Henry Hudson Parkway; `src/skyline.js` the distant skyline
 - `src/weather.js`, `src/render.js`, `src/effects.js`, `src/cockpit.js`, `src/audio.js`, `src/input.js`, `src/menu.js`, `src/save.js`
 
 ## Decisions
@@ -25,6 +25,9 @@ Plain ES modules and three.js 0.170.0 from a CDN; no build step.
 
 ## Limits
 WebGL has no hardware ray tracing or true global illumination. Frame rate on real devices and how the audio sounds have not been checked by a person.
+
+## Open reports
+- The owner saw a black screen on opening the game (2026-12-30). Not reproduced in headless Chrome; the start-up error message was added to find the cause.
 
 ## Next task
 See the first item in `TODO.md`.

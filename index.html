@@ -20,6 +20,18 @@
   <button data-t="shift">SHIFT</button><button data-t="pause" class="pause">❚❚</button>
 </div>
 <div id="menu"></div>
+<div id="boot" style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;color:#fff;background:#0b0d12;font:16px system-ui;z-index:99;white-space:pre-line">Loading Apex Racer…</div>
+<script>
+// If anything stops the game from starting, say so on screen instead of leaving it black.
+(() => {
+  const boot = document.getElementById('boot');
+  const fail = why => { if (!boot.isConnected) return; boot.textContent = 'Apex Racer could not start.\n\n' + why + '\n\nTry reloading. If it happens again, send a screenshot of this.'; };
+  addEventListener('error', e => fail(e.message || 'A file failed to load: ' + (e.target?.src || e.target?.href || 'unknown')), true);
+  addEventListener('unhandledrejection', e => fail(String(e.reason)));
+  setTimeout(() => window.apex ? boot.remove() : fail('It is taking too long to load. Check your connection.'), 30000);
+  const ready = setInterval(() => { if (window.apex) { boot.remove(); clearInterval(ready); } }, 100);
+})();
+</script>
 <script type="module" src="src/main.js"></script>
 </body>
 </html>

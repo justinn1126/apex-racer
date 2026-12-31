@@ -2,6 +2,7 @@
 // heights, scenery and landmark sizes are approximations.
 import * as THREE from 'three';
 import { HALF } from './tracks.js';
+import { buildSkyline } from './skyline.js';
 import { ORIGIN, NORTHBOUND, SOUTHBOUND } from './hhp-data.js';
 const V = THREE.Vector3, LEAD = 60, RUNOFF = 250, STEP = 3;
 const north = lat => (lat - ORIGIN.lat) * ORIGIN.my, at = (lat, lon) => new V(-(lon - ORIGIN.lon) * ORIGIN.mx, 0, north(lat));
@@ -267,6 +268,7 @@ export function buildParkway(southbound) {
   const rc = at(40.8119, -73.963); box(22, 118, 22, lime, rc.x, 59, rc.z); box(20, 32, 70, lime, rc.x, 16, rc.z - 40); mesh(new THREE.ConeGeometry(9, 16, 4), lime, rc.clone().setY(126));
   const gt = at(40.8134, -73.963); box(30, 20, 30, lime, gt.x, 10, gt.z); mesh(new THREE.CylinderGeometry(10, 10, 14, 24), lime, gt.clone().setY(27)); mesh(new THREE.ConeGeometry(12, 9, 24), lime, gt.clone().setY(38));
   for (const { geo, mat, m } of lists.values()) { const inst = new THREE.InstancedMesh(geo, mat, m.length); m.forEach((mm, i) => inst.setMatrixAt(i, mm)); inst.castShadow = true; inst.computeBoundingSphere(); group.add(inst); }
-  const def = { name: `Henry Hudson Pkwy ${southbound ? 'South' : 'North'}`, sky: [0x3a6fb5, 0xcfe0ef], sun: 0xfff1dc, light: 2.8, fog: .00065, ground: 0x56693a, kind: 'parkway', wet: 0, night: 0 };
-  return { def, group, samples, length, step, tick, open: true, startIdx, finishIdx };
+  const backdrop = buildSkyline(); group.add(backdrop);
+  const def = { name: `Henry Hudson Pkwy ${southbound ? 'South' : 'North'}`, sky: [0x3a6fb5, 0xcfe0ef], sun: 0xfff1dc, light: 2.8, fog: .0005, ground: 0x56693a, kind: 'parkway', wet: 0, night: 0 };
+  return { def, group, samples, length, step, tick, backdrop, open: true, startIdx, finishIdx };
 }
