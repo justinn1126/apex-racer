@@ -11,11 +11,11 @@
 4. Update this file, `CHANGELOG.md` and `TODO.md`. The latest commit is `git log -1`.
 
 ## Architecture
-Plain ES modules and three.js 0.170.0 from a CDN; no build step.
+Plain ES modules and three.js 0.170.0 bundled at the repository root; no build step.
 - `src/main.js` game loop, modes, camera, HUD
 - `src/car.js` car bodies, Original handling, computer drivers; `src/sim.js` Sim handling
 - `src/garage.js` car list and tuning; `src/drag.js` drag racing
-- `src/tracks.js` circuits; `src/parkway.js` + `src/hhp-data.js` Henry Hudson Parkway; `src/skyline.js` the distant skyline
+- `src/tracks.js` circuits; `src/parkway.js` + `src/hhp-data.js` Henry Hudson Parkway; `src/skyline.js` the distant skyline; `src/nyc-scenery.js` mapped buildings, water, parks, ramps (data `src/nyc-geo.js`, made by `tools/build-geo.py`); `src/nyc-traffic.js`
 - `src/weather.js`, `src/render.js`, `src/effects.js`, `src/cockpit.js`, `src/audio.js`, `src/input.js`, `src/menu.js`, `src/save.js`
 
 ## Decisions

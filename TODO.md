@@ -1,5 +1,12 @@
 # To do (in order)
 
+Parkway realism (owner's priority)
+1. Terrain heights (the bluff under Riverside Drive, Washington Heights): needs elevation data; the map exports have none.
+2. Traffic in the player's lanes with collisions, lane changes and braking.
+3. Night: lit windows, working street lamps, sign lighting, headlight glow.
+4. Finer asphalt, expansion joints, median barrier, facade variety.
+5. Verify sign wording against real signs.
+
 Phase 2, graphics
 1. Motion blur, depth of field and colour grading in `src/render.js`, with a setting to turn them off.
 2. Day/night cycle for circuits and the parkway.

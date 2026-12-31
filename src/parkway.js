@@ -3,6 +3,9 @@
 import * as THREE from 'three';
 import { HALF } from './tracks.js';
 import { buildSkyline } from './skyline.js';
+import { createTraffic } from './nyc-traffic.js';
+import { createScenery } from './nyc-scenery.js';
+import { JUNCTIONS } from './nyc-geo.js';
 import { ORIGIN, NORTHBOUND, SOUTHBOUND } from './hhp-data.js';
 const V = THREE.Vector3, LEAD = 60, RUNOFF = 250, STEP = 3;
 const north = lat => (lat - ORIGIN.lat) * ORIGIN.my, at = (lat, lon) => new V(-(lon - ORIGIN.lon) * ORIGIN.mx, 0, north(lat));
@@ -70,79 +73,83 @@ export function buildParkway(southbound) {
   // The road goes in first: the weather system looks for the first textured mesh.
   ribbon(samples, -HALF, HALF, .03, .03, std({ map: asphalt }), 14);
   ribbon(opposite, -6, 6, -.02, -.02, std({ map: asphalt }), 14);
+  const offRoad = (x, z, r) => { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (grid.get(cell(x + a * 40, z + b * 40))?.some(p => !p.ramp && Math.hypot(p.x - x, p.z - z) < HALF + r)) return false; return true; };
+  const city = createScenery({ group, rnd, canvasTex, clear, height });
+  for (const r of city.ramps) for (const q of r.path) { const k = cell(q.p.x, q.p.z); (grid.get(k) || grid.set(k, []).get(k)).push(Object.assign(q.p, { ramp: true })); }
+  const rampGrid = new Set(city.ramps.flatMap(r => r.path.map(q => `${Math.round(q.p.x / 6)},${Math.round(q.p.z / 6)}`)));
+  // The barrier opens where a ramp leaves or joins.
+  const opening = side => q => { const x = Math.round((q.p.x + q.side.x * side) / 6), z = Math.round((q.p.z + q.side.z * side) / 6); return [-1, 0, 1].some(a => [-1, 0, 1].some(b => rampGrid.has(`${x + a},${z + b}`))); };
   const rail = std({ color: 0x9aa0a8, metalness: .6, roughness: .45 }), stone = std({ color: 0x8d8578, roughness: .95 }), grass = std({ color: 0x56693a }), shoulder = std({ color: 0x55565a });
   for (const s of [-1, 1]) {
-    ribbon(samples, s * (HALF + 2.4), s * (HALF + 2.4), 0, 1, s < 0 ? stone : rail, 8);
+    ribbon(samples, s * (HALF + 2.4), s * (HALF + 2.4), 0, 1, s < 0 ? stone : rail, 8, opening(s * (HALF + 3)));
     ribbon(samples, s * (HALF + .1), s * (HALF + 2.4), .02, 0, shoulder, 8);
   }
   const bank = s => -.42, wet = s => overWater(s.p.z);
   ribbon(samples, HALF + 2.4, HALF + 22, 0, bank, grass, 30, wet); ribbon(samples, -HALF - 22, -HALF - 2.4, bank, 0, grass, 30, wet);
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(9000, samples.at(-1).p.z + 9000), grass); floor.rotation.x = -Math.PI / 2; floor.position.set(samples.at(-1).p.x / 2, -.5, samples.at(-1).p.z / 2); floor.receiveShadow = true; group.add(floor);
-  // Hudson and Harlem rivers, with the New Jersey Palisades across the water.
-  const water = std({ color: 0x1f4a63, metalness: .15, roughness: .4 });
-  const westEdge = new Map(); for (const s of [...samples, ...opposite]) { const k = Math.round(s.p.z / 100); westEdge.set(k, Math.max(westEdge.get(k) ?? -1e9, s.p.x)); }
-  const end = Math.max(north(40.902), 0), shore = [];
-  for (let k = -12; k <= end / 100 + 12; k++) { const z = k * 100, road = westEdge.get(k) ?? westEdge.get(k + 1) ?? westEdge.get(k - 1) ?? shore.at(-1)?.road ?? at(40.782, -73.986).x; shore.push({ road, x: road + 40 + (latOf(z) > 40.879 ? 360 : 0), z }); }
-  const flat = (quads, mat, y) => { const pos = []; for (const q of quads) for (const i of [0, 1, 2, 2, 1, 3]) pos.push(q[i][0], y, q[i][1]); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); const m = new THREE.Mesh(g, mat); m.frustumCulled = false; group.add(m); };
-  const far = x => Math.max(x, 0) + 1500;
-  flat(shore.slice(1).map((b, i) => { const a = shore[i]; return [[a.x, a.z], [far(a.road), a.z], [b.x, b.z], [far(b.road), b.z]]; }), water, -.4);
-  const h0 = north(40.8771), h1 = north(40.8789), mid = at(40.878, -73.9218).x;
-  flat([[[mid - 1400, h0], [mid + 1500, h0], [mid - 1400, h1], [mid + 1500, h1]]], water, -.38);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(9000, samples.at(-1).p.z + 9000), std({ color: 0x6e6a63, roughness: 1 })); floor.rotation.x = -Math.PI / 2; floor.position.set(samples.at(-1).p.x / 2, -.5, samples.at(-1).p.z / 2); floor.receiveShadow = true; group.add(floor);
+  // The Hudson and Harlem rivers and the parks, from the map; then the ramps.
+  city.ground();
+  const rampRoad = std({ map: asphalt });
+  for (const r of city.ramps) {
+    ribbon(r.path, -r.half, r.half, .015, .015, rampRoad, 14);
+    for (const side of [-1, 1]) ribbon(r.path, side * r.half, side * r.half, 0, .8, rail, 8, q => !offRoad(q.p.x + q.side.x * side * r.half, q.p.z + q.side.z * side * r.half, 1.5));
+  }
+  // New Jersey starts where the mapped river ends to the west.
+  const banks = new Map();
+  for (const r of city.water) for (let i = 0; i < r.length; i += 2) {
+    const j = (i + 2) % r.length, n = Math.ceil(Math.hypot(r[j] - r[i], r[j + 1] - r[i + 1]) / 50) || 1;
+    for (let k = 0; k < n; k++) { const x = r[i] + (r[j] - r[i]) * k / n, z = r[i + 1] + (r[j + 1] - r[i + 1]) * k / n, key = Math.round(z / 100); banks.set(key, Math.max(banks.get(key) ?? -1e9, x)); }
+  }
+  const shore = [], end = north(40.902);
+  for (let k = -12; k <= end / 100 + 12; k++) { let best = -1e9; for (let d = -4; d <= 4; d++) best = Math.max(best, banks.get(k + d) ?? -1e9); shore.push({ z: k * 100, far: best > -1e9 ? best : shore.at(-1)?.far ?? 1400 }); }
   const cliff = std({ color: 0x6d6258, flatShading: true }), green = std({ color: 0x3c5530, flatShading: true });
   // Instanced scenery, grouped by stretch of road.
   const o = new THREE.Object3D(), lists = new Map();
   const put = (geo, mat, x, y, z, sx, sy, sz, ry = 0) => { o.position.set(x, y, z); o.scale.set(sx, sy, sz); o.rotation.set(0, ry, 0); o.updateMatrix(); const k = geo.uuid + mat.uuid + Math.floor(z / 700); if (!lists.has(k)) lists.set(k, { geo, mat, m: [] }); lists.get(k).m.push(o.matrix.clone()); };
   const cube = new THREE.BoxGeometry(1, 1, 1), cone = new THREE.ConeGeometry(1, 1, 8), ball = new THREE.DodecahedronGeometry(1), pole = new THREE.CylinderGeometry(.14, .18, 1, 6);
-  for (const s of shore) { put(cube, cliff, far(s.road) - 40, 28, s.z, 110, 58, 108); put(cube, green, far(s.road) - 20, 62, s.z, 90, 12 + rnd() * 10, 108); }
+  for (const s of shore) { put(cube, cliff, s.far + 50, 28, s.z, 110, 58, 108); put(cube, green, s.far + 70, 62, s.z, 90, 12 + rnd() * 10, 108); }
   const facade = wall => canvasTex(64, 128, g => { g.fillStyle = wall; g.fillRect(0, 0, 64, 128); for (let y = 5; y < 122; y += 9) for (let x = 5; x < 58; x += 11) { g.fillStyle = rnd() < .15 ? '#ffe6ad' : '#2c3644'; g.fillRect(x, y, 6, 5); } });
   const blocks = ['#9a5a44', '#c4a57c', '#b7b2a8', '#7d4a3c', '#d8cdb8'].map(c => std({ map: facade(c) }));
   const trunk = std({ color: 0x4a3426 }), leaves = [0x35612b, 0x49702f, 0x2e5130].map(c => std({ color: c })), roof = std({ color: 0x5a3b32, flatShading: true });
   const tree = (x, y, z) => { const r = 1.8 + rnd() * 1.8; put(pole, trunk, x, y + 1.6, z, 2, 3.4, 2); put(ball, leaves[Math.floor(rnd() * 3)], x, y + 3 + r, z, r * 1.3, r, r * 1.3); };
-  for (let i = 0; i < n; i += 4) {
-    const s = samples[i], lat = latOf(s.p.z);
+  const inWater = p => city.inside(city.water, p[0], p[1]);
+  for (let i = 0; i < n; i += 3) {
+    const s = samples[i], lat = latOf(s.p.z), woods = lat > 40.858 && lat < 40.877;
+    if (s.p.y > 3) continue;
     // Positive distance is east (inland), negative is towards the Hudson.
     const spot = d => [s.p.x - d + (rnd() - .5) * 8, s.p.z + (rnd() - .5) * 10];
-    const woods = (lat > 40.858 && lat < 40.877) || lat > 40.884;
-    for (let k = 0; k < (woods ? 5 : 2); k++) { const [x, z] = spot(15 + rnd() * (woods ? 75 : 25)); if (clear(x, z, 5)) tree(x, 0, z); }
-    if (rnd() < .5 && !overWater(s.p.z) && lat < 40.879) { const [x, z] = spot(-(15 + rnd() * 16)); if (clear(x, z, 5)) tree(x, 0, z); }
-    if (woods && lat < 40.877 && i % 12 === 0) { const [x, z] = spot(35 + rnd() * 20), r = 7 + rnd() * 9; if (clear(x, z, r + 6)) put(ball, cliff, x, r * .2, z, r, r * 1.2, r); }
-    if (lat > 40.881 && i % 8 === 0) for (const d of [45 + rnd() * 40, -(55 + rnd() * 60)]) {
-      const [x, z] = spot(d), w = 9 + rnd() * 6, tall = 7 + rnd() * 9;
-      if (clear(x, z, w + 4)) { put(cube, blocks[Math.floor(rnd() * 5)], x, tall / 2 - .5, z, w, tall, w); put(cone, roof, x, tall + 1.4, z, w * .75, 4, w * .75, Math.PI / 4); }
+    for (const d of [15 + rnd() * 12, -(14 + rnd() * 14)]) { const p = spot(d); if (rnd() < .6 && clear(p[0], p[1], 5) && !inWater(p)) tree(p[0], 0, p[1]); }
+    for (let k = 0; k < 7; k++) {
+      const p = spot((rnd() - .5) * 240);
+      if (clear(p[0], p[1], 6) && city.inside(city.parks, p[0], p[1]) && !inWater(p)) tree(p[0], 0, p[1]);
     }
+    if (woods && i % 12 === 0) { const [x, z] = spot(35 + rnd() * 20), r = 7 + rnd() * 9; if (clear(x, z, r + 6)) put(ball, cliff, x, r * .2, z, r, r * 1.2, r); }
   }
   const bulb = new THREE.MeshBasicMaterial({ color: 0xffdca8 }), post = std({ color: 0x39404a, metalness: .6 });
   const mesh = (geo, mat, p, parent = group) => { const m = new THREE.Mesh(geo, mat); m.position.copy(p); m.castShadow = true; parent.add(m); return m; };
   const box = (w, h, d, mat, x, y, z) => mesh(new THREE.BoxGeometry(w, h, d), mat, new V(x, y, z));
   // Manhattan's wall of apartment houses: rows of blocks facing the park, with rooftop water tanks.
-  const tank = new THREE.CylinderGeometry(1, 1, 1, 10), wood = std({ color: 0x6b4a30 }), stoneTrim = std({ color: 0xd9d2c2 }), dark = std({ color: 0x2b2b2e });
-  const building = (x, z, w, d, tall, base) => {
-    const m = blocks[Math.floor(rnd() * blocks.length)];
-    put(cube, m, x, base + tall / 2 - .5, z, w, tall, d);
-    put(cube, stoneTrim, x, base + tall - .2, z, w + .8, 1, d + .8);
-    if (tall > 34 && rnd() < .5) { put(cube, m, x, base + tall + 4, z, w * .6, 9, d * .6); tall += 8.5; }
-    if (rnd() < .55) { const tx = x + (rnd() - .5) * w * .5, tz = z + (rnd() - .5) * d * .5, y = base + tall;
-      put(cube, dark, tx, y + 1.2, tz, 2.6, 2.6, 2.6); put(tank, wood, tx, y + 4.4, tz, 2.1, 3.8, 2.1); put(cone, dark, tx, y + 7, tz, 2.4, 1.6, 2.4); }
-  };
-  for (let i = 0; i < n; i += 8) {
-    const s = samples[i], lat = latOf(s.p.z);
-    if (lat > 40.858 && lat < 40.879) continue;
-    const upper = lat >= 40.879, base = lat > 40.836 && !upper ? 9 : 0;
-    const rows = upper ? [[95, 14, 26], [180, 20, 40]] : [[62, 20, 40], [112, 24, 55], [175, 30, 85], [260, 40, 120]];
-    rows.forEach(([d, low, high], r) => {
-      if ((upper || r > 1) && i % 16) return;
-      const w = 17 + rnd() * 6, x = s.p.x - d - rnd() * 8, z = s.p.z + (rnd() - .5) * 3;
-      if (!clear(x, z, w * .8 + 8)) return;
-      building(x, z, w, 21 + rnd() * 2, low + rnd() ** 1.6 * (high - low), base);
-      if (base) put(cube, cliff, x, base / 2 - .5, z, w + 2, base, 24);
-    });
+  const iron = std({ color: 0x17191c, metalness: .6 }), tank = new THREE.CylinderGeometry(1, 1, 1, 10), wood = std({ color: 0x6b4a30 }), stoneTrim = std({ color: 0xd9d2c2 }), dark = std({ color: 0x2b2b2e });
+  // Every mapped building within 200 m of the road, with water tanks and fire escapes.
+  for (const b of city.buildings()) {
+    if ((b.kind === 'brick' || b.kind === 'tan') && b.tall > 16 && b.tall < 60 && rnd() < .6) {
+      const y = b.tall + .1;
+      for (const dx of [-.8, .8]) for (const dz of [-.8, .8]) put(pole, dark, b.x + dx, y + 1.4, b.z + dz, 1, 2.8, 1);
+      put(tank, wood, b.x, y + 4.6, b.z, 1.9, 3.6, 1.9); put(cone, dark, b.x, y + 7.2, b.z, 2.2, 1.7, 2.2);
+    } else if (rnd() < .6) put(cube, dark, b.x, b.tall + 1.2, b.z, 3 + rnd() * 3, 2.2, 3 + rnd() * 3);
+    if (b.kind === 'brick' && b.tall > 12 && b.tall < 30) {
+      // A fire escape on the wall that faces the road (west, towards +x).
+      let best = null;
+      b.ring.forEach(([x, z], i) => { const [nx, nz] = b.ring[(i + 1) % b.ring.length], mx = (x + nx) / 2, len = Math.hypot(nx - x, nz - z); if (len > 7 && (!best || mx > best.x)) best = { x: mx, z: (z + nz) / 2, ry: Math.atan2(nx - x, nz - z) }; });
+      if (best) for (let y = 4.4; y < b.tall - 2; y += 3.2) { put(cube, iron, best.x, y, best.z, 1.1, .12, 3.4, best.ry); put(cube, iron, best.x, y + .6, best.z, 1.15, .07, 3.4, best.ry); }
+    }
   }
   // The Midtown supertalls south of the start, and high-rises across the river in New Jersey.
   const glassTex = (() => { const t = canvasTex(64, 256, g => { g.fillStyle = '#6f8aa3'; g.fillRect(0, 0, 64, 256); g.fillStyle = '#a9c2d8'; for (let y = 2; y < 256; y += 7) g.fillRect(0, y, 64, 3); g.fillStyle = '#3d5369'; for (let x = 0; x < 64; x += 8) g.fillRect(x, 0, 1, 256); }); return std({ map: t, metalness: .5, roughness: .25 }); })();
   const tower = (lat, lon, w, tall, spire) => { const p = at(lat, lon); put(cube, glassTex, p.x, tall / 2, p.z, w, tall, w); if (spire) { put(cube, glassTex, p.x, tall + 9, p.z, w * .55, 18, w * .55); put(pole, post, p.x, tall + 18 + spire / 2, p.z, 6, spire, 6); } };
   tower(40.7663, -73.981, 34, 470, 0); tower(40.7616, -73.9718, 28, 425, 0); tower(40.7647, -73.9774, 22, 435, 0); tower(40.7666, -73.9827, 30, 306, 25); tower(40.7681, -73.9824, 46, 229, 0);
   for (let k = 0; k < 70; k++) tower(40.762 + rnd() * .016, -73.992 + rnd() * .016, 24 + rnd() * 22, 90 + rnd() ** 2 * 180, rnd() < .15 ? 20 : 0);
-  for (const s of shore) if (rnd() < .4) { const tall = 25 + rnd() ** 2 * 110; put(cube, rnd() < .4 ? glassTex : blocks[Math.floor(rnd() * blocks.length)], far(s.road) - 25 + rnd() * 40, 62 + tall / 2, s.z, 22, tall, 22); }
+  for (const s of shore) if (rnd() < .4) { const tall = 25 + rnd() ** 2 * 110; put(cube, rnd() < .4 ? glassTex : blocks[Math.floor(rnd() * blocks.length)], s.far + 45 + rnd() * 40, 62 + tall / 2, s.z, 22, tall, 22); }
   // Stone-arch overpasses, as on the parkway's side streets.
   const granite = std({ color: 0x8b8274, roughness: .95 });
   const arches = [];
@@ -154,22 +161,9 @@ export function buildParkway(southbound) {
     const arch = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 9, bevelEnabled: false }), granite); arch.position.z = -4.5; arch.castShadow = true; g.add(arch);
     mesh(new THREE.BoxGeometry(half * 2 + 16, .9, 10), stoneTrim, new V(0, 12, 0), g);
   }
-  // Traffic on the other carriageway, a good share of it yellow cabs.
-  const traffic = Array.from({ length: 220 }, (_, i) => ({ d: (i + rnd() * .7) * opposite.length / 220, v: 17 + rnd() * 9, lane: [-3.6, 0, 3.6][i % 3] }));
-  const fleet = (w, h, d, mat) => { const m = new THREE.InstancedMesh(new THREE.BoxGeometry(w, h, d), mat, traffic.length); m.frustumCulled = false; group.add(m); return m; };
-  const bodies = fleet(1.9, .75, 4.4, std({ color: 0xffffff, metalness: .4, roughness: .35 })), cabins = fleet(1.7, .6, 2.2, std({ color: 0x151c26, metalness: .8, roughness: .1 }));
-  traffic.forEach((c, i) => bodies.setColorAt(i, new THREE.Color(rnd() < .35 ? 0xf7b500 : [0xd8dade, 0x22252b, 0x8c9199, 0x8a1f1f, 0x1f3f73][Math.floor(rnd() * 5)])));
-  const car = new THREE.Object3D();
-  const tick = dt => {
-    traffic.forEach((c, i) => {
-      c.d = (c.d + c.v * dt / STEP) % (opposite.length - 1);
-      const k = Math.floor(c.d), a = opposite[k], b = opposite[k + 1];
-      car.position.lerpVectors(a.p, b.p, c.d - k).addScaledVector(a.side, c.lane); car.rotation.y = Math.atan2(a.dir.x, a.dir.z);
-      car.position.y += .75; car.updateMatrix(); bodies.setMatrixAt(i, car.matrix);
-      car.position.y += .62; car.updateMatrix(); cabins.setMatrixAt(i, car.matrix);
-    });
-    bodies.instanceMatrix.needsUpdate = cabins.instanceMatrix.needsUpdate = true;
-  };
+  // Traffic on the other carriageway: a New York mix, each with its own pace.
+  const traffic = createTraffic({ group, road: opposite, rnd, step: STEP });
+  const tick = traffic.tick;
   tick(0);
   // Street lamps.
   for (let i = 0; i < n; i += 14) { const s = samples[i], side = i % 28 ? 1 : -1, x = s.p.x + s.side.x * side * (HALF + 3.4), z = s.p.z + s.side.z * side * (HALF + 3.4); put(pole, post, x, s.p.y + 4.5, z, 1, 9, 1); put(ball, bulb, x, s.p.y + 9, z, .35, .25, .35); }
@@ -214,7 +208,14 @@ export function buildParkway(southbound) {
   for (const [mile, nbNo, sbNo, first, second, sbName] of EXITS) {
     const no = southbound ? sbNo : nbNo; if (!no) continue;
     const name = southbound && sbName ? sbName : first, rows = second ? [[name, 56], [second, 46]] : [[name, 62]];
-    const at0 = indexAt(mile), before = at0 - way * 0 - Math.round(402 / step);
+    let at0 = indexAt(mile), nearest = 400 / step;
+    // Use the mapped junction on this carriageway where there is one.
+    const guess = at0;
+    for (const [x, z] of JUNCTIONS) {
+      let best = 0, near = 1e18; samples.forEach((s, i) => { const d = (s.p.x - x) ** 2 + (s.p.z - z) ** 2; if (d < near) { near = d; best = i; } });
+      if (near < 100 && Math.abs(best - guess) < nearest) { nearest = Math.abs(best - guess); at0 = best; }
+    }
+    const before = at0 - way * 0 - Math.round(402 / step);
     if (before > startIdx + 40 && before < finishIdx) { const k = free(before); taken.push(k); gantry(k, panel(11, 4.4, sign, '#fff', [...rows, ['1/4 MILE', 34]], `EXIT ${no}`), -3); }
     if (at0 > startIdx + 25 && at0 < finishIdx - 30) {
       const k = free(at0); taken.push(k);

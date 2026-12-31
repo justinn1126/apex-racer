@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- Parkway rebuilt from map data: 1,395 building footprints with real heights, ramps, exit positions, the Hudson and Harlem shoreline and parks.
+- Mixed civilian traffic (sedans, SUVs, taxis, vans, pickups) on the other carriageway.
+- three.js is now bundled in the repository (the owner's fix for a black start screen).
 - A New York skyline on the parkway's horizon: Midtown, Empire State, Chrysler, One World Trade and New Jersey, in true compass directions.
 - A loading message, and an on-screen error instead of a black screen if the game cannot start.
 - Henry Hudson Parkway: apartment blocks with water towers, Midtown towers, New Jersey high-rises, stone overpasses, moving traffic, exit and road signs.
