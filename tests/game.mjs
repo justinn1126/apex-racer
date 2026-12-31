@@ -135,6 +135,21 @@ await step('saves survive a reload', async () => {
   await page.reload(); await wait(() => window.apex);
   assert.deepEqual(await run(async () => { const { save } = await import('./src/save.js'); return [save.car, save.color]; }), [3, 2]);
 });
+await step('starts on a browser that refuses the first graphics request', async () => {
+  await page.addInitScript(() => {
+    if (!location.hash.startsWith('#refuse')) return;
+    const real = HTMLCanvasElement.prototype.getContext; let left = location.hash === '#refuse-all' ? 1e9 : 1;
+    HTMLCanvasElement.prototype.getContext = function (type, o) { return type.startsWith('webgl') && left-- > 0 ? null : real.call(this, type, o); };
+  });
+  const url = page.url().split('#')[0];
+  await page.goto(url + '#refuse-once'); await page.reload(); await wait(() => window.apex);
+  await run(() => apex.hooks.start(0, 'race')); await racing(); await quit();
+  errors.length = 0; // the refused request is logged by three.js
+  await page.goto(url + '#refuse-all'); await page.reload(); await page.waitForSelector('#boot-error');
+  assert.match(await page.locator('#boot-error').innerText(), /would not start 3D graphics/);
+  errors.length = 0;
+  await page.goto(url); await page.reload(); await wait(() => window.apex);
+});
 await step('performance budget: scenery work per frame', async () => {
   // Frame rate cannot be measured without a graphics card, so the amount drawn is limited instead.
   for (const id of ['circuit', 'parkway']) {

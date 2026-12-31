@@ -18,7 +18,19 @@ import { buildStrip, createBox, gearbox, revLine, launch, LENGTHS } from './drag
 import { createEffects, damage } from './effects.js';
 
 const V = THREE.Vector3, $ = id => document.getElementById(id);
-const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' });
+// Some browsers (a console or TV browser short of graphics memory) refuse the first request for 3D
+// graphics, so ask again for less before giving up.
+let lightGraphics = false;
+function createRenderer() {
+  const attempts = [{ antialias: true, powerPreference: 'high-performance' }, { antialias: false }, { antialias: false, powerPreference: 'low-power', precision: 'mediump' }];
+  for (const [i, options] of attempts.entries()) {
+    try { const r = new THREE.WebGLRenderer({ canvas: $('view'), ...options }); lightGraphics = i > 0; return r; }
+    catch { const fresh = $('view').cloneNode(); $('view').replaceWith(fresh); }
+  }
+  throw new Error('This browser would not start 3D graphics. Close every other tab, quit the browser completely, open it again and load only Apex Racer. If it still happens, restart the console or computer.');
+}
+const renderer = createRenderer();
+addEventListener('webglcontextlost', e => { e.preventDefault(); dispatchEvent(new ErrorEvent('error', { message: 'The browser stopped the 3D graphics. Close other tabs and reload.' })); }, true);
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(65, 1, .3, 2500);
 const sun = new THREE.DirectionalLight(0xffffff, 3), hemi = new THREE.HemisphereLight(0xffffff, 0x333333, 1);
@@ -51,6 +63,7 @@ function environment() {
 }
 const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .5, .4, .9); composer.addPass(bloom); composer.addPass(new OutputPass());
 function apply() {
+  if (lightGraphics) save.quality = 'Low';
   const r = { Low: .7, Medium: 1, High: Math.min(devicePixelRatio, 1.5) }[save.quality];
   renderer.setPixelRatio(r); composer.setPixelRatio(r); renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); bloom.enabled = save.quality !== 'Low'; sun.castShadow = save.quality !== 'Low'; atmosphere.setQuality(save.quality);

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Start-up retries with lighter graphics when a browser refuses 3D (reported from a TV browser), and explains what to do if it still will not.
 - Exits: lattice gantries, guide signs with exit tabs and Exit Only strips, painted gores, dotted lane lines and crash cushions where mapped ramps split, NY 9A shields.
 - `elevation.html`: collects ground heights along the parkway for the owner to send back.
 - Parkway rebuilt from map data: 1,395 building footprints with real heights, ramps, exit positions, the Hudson and Harlem shoreline and parks.
