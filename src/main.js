@@ -247,7 +247,7 @@ function hud() {
   $('banner').textContent = state === 'count' ? (count > 1 ? Math.floor(count) : 'GO!') : dragging && dragMe.noteT > 0 ? dragMe.note : bannerT > 0 ? banner : '';
   const xs = track.samples.map(s => s.p.x), zs = track.samples.map(s => s.p.z), x0 = Math.min(...xs), z0 = Math.min(...zs), k = 140 / Math.max(Math.max(...xs) - x0, Math.max(...zs) - z0);
   const at = p => [150 - (p.x - x0) * k, 150 - (p.z - z0) * k];
-  mini.clearRect(0, 0, 160, 160); mini.strokeStyle = '#fffc'; mini.lineWidth = 5; mini.beginPath();
+  $('mini').hidden = dragging; mini.clearRect(0, 0, 160, 160); mini.strokeStyle = '#fffc'; mini.lineWidth = 5; mini.beginPath();
   track.samples.forEach((s, i) => mini[i ? 'lineTo' : 'moveTo'](...at(s.p))); mini.closePath(); mini.stroke();
   for (const c of cars) { mini.fillStyle = c === player ? '#ff3b3b' : '#3ad1ff'; mini.beginPath(); mini.arc(...at(c.pos), c === player ? 7 : 5, 0, 7); mini.fill(); }
 }

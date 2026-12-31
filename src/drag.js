@@ -34,7 +34,7 @@ export function buildStrip(i) {
   flat(18, 2.2, std({ map: check }), 0, .045, length);
   for (let z = 100; z < length + RUNOFF; z += 100) for (const s of [-1, 1]) box(.3, 1.4, 1.2, z < length ? white : red, s * 10.9, 1.5, z);
   for (let z = 0; z < total - LEAD; z += 40) for (const s of [-1, 1]) { box(.2, 9, .2, dark, s * 14, 4.5, z); box(1, .25, .5, white, s * 13.6, 9, z); }
-  const crowd = std({ map: tex(256, 64, g => { g.fillStyle = '#333a48'; g.fillRect(0, 0, 256, 64); for (let k = 0; k < 800; k++) { g.fillStyle = `hsl(${Math.random() * 360},60%,60%)`; g.fillRect(Math.random() * 256, Math.random() * 64, 3, 4); } }) });
+  const crowd = std({ map: tex(256, 64, g => { g.fillStyle = '#333a48'; g.fillRect(0, 0, 256, 64); for (let k = 0; k < 260; k++) { g.fillStyle = `hsl(${Math.random() * 360},30%,52%)`; g.fillRect(Math.random() * 256, 8 + (k % 4) * 14, 2, 7); } }) });
   for (const s of [-1, 1]) for (let k = 0; k < 4; k++) box(3, 1.3, 120, crowd, s * (18 + k * 3), .65 + k * 1.2, 70);
   // Starting lights, standing between the two lanes.
   box(.15, 2.6, .15, dark, 0, 1.3, 9);
