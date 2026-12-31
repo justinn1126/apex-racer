@@ -27,7 +27,8 @@ Plain ES modules and three.js 0.170.0 bundled at the repository root; no build s
 WebGL has no hardware ray tracing or true global illumination. Frame rate on real devices and how the audio sounds have not been checked by a person.
 
 ## Open reports
-- The owner saw a black screen on opening the game (2026-12-30). Not reproduced in headless Chrome; the start-up error message was added to find the cause.
+- 2026-12-30: black screen on opening the game. A start-up error message was added to find the cause.
+- 2026-12-31: on Xbox One X (Edge) the message showed "Error creating WebGL context". The game now retries with lighter graphics settings (73c66f3). Tested headless by refusing the first request; not yet confirmed on the console.
 
 ## Next task
 See the first item in `TODO.md`.
