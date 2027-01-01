@@ -108,6 +108,7 @@ function grid() {
     cars.forEach((c, i) => { c.place(track, track.startIdx - i * 3, i % 2 ? 4 : -4); c.lap = 0; scene.add(c.mesh); c.update(0, track, { steer: 0, gas: 0, brake: 0 }, 0); });
     player.baseTop = player.spec.top; player.mesh.add(cockpit.group); lights = track.def.wet > .5 || track.def.snow > .5;
     track.setLive?.(mode === 'free', player);
+    player.branch = mode === 'free' ? track.branch : null;
     return;
   }
   cars = [...rivals.map((n, i) => new Car({ ...rivalSpec, body: CARS[(save.car + i + 1) % CARS.length].body, top: rivalSpec.top * (.96 + i * .012) }, others[i][1], n, true)), player];
@@ -207,7 +208,11 @@ function step(dt) {
     if (record.length > 12000) record = [];
     // Reset: on request, or after being stuck or facing the wrong way for a while.
     const s = track.samples[player.idx];
-    lost = Math.sin(player.heading) * s.dir.x + Math.cos(player.heading) * s.dir.z < -.3 ? lost + dt : 0;
+    // Near the drivable exit, say how to take it.
+    const way = player.branch;
+    if (way && !player.exiting) { const togo = (way.from - player.idx) * track.step; if (togo > 0 && togo < 400) { banner = `EXIT ${way.exit}  ${way.name.toUpperCase()}  \u2197`; bannerT = .1; } }
+    if (player.arrived) { player.finished = clock; return finish(); }
+    lost = player.exiting ? 0 : Math.sin(player.heading) * s.dir.x + Math.cos(player.heading) * s.dir.z < -.3 ? lost + dt : 0;
     if (lost > 1) { banner = 'WRONG WAY'; bannerT = .1; }
     if (input.hit.reset || lost > 5) { player.place(track, player.idx, 0); lost = 0; }
     if (player.finished && (finishWait += dt) > 2) finish();
@@ -221,6 +226,7 @@ const pts6 = place => [10, 8, 6, 4, 2, 1][place - 1] || 0;
 function finish() {
   state = 'done'; $('touch').hidden = true; silence();
   const list = order(), place = list.indexOf(player) + 1, best = Math.min(...player.laps);
+  if (player.arrived) return menu.results(`EXIT ${track.branch.exit}`, `${track.branch.name}\nYou left the parkway.\nMap data \u00a9 OpenStreetMap contributors`);
   if (track.open) {
     const time = player.finished, record = !save.best[trackId] || time < save.best[trackId];
     if (record) save.best[trackId] = time;

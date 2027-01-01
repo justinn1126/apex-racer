@@ -59,6 +59,7 @@ export class Car {
   }
   place(track, idx, offset) {
     const s = track.samples[idx];
+    this.exiting = this.arrived = false;
     this.pos.copy(s.p).addScaledVector(s.side, offset); this.heading = Math.atan2(s.dir.x, s.dir.z); this.idx = idx; this.v = this.lat = 0;
   }
   // Switch this car to the full driving simulation.
@@ -110,14 +111,26 @@ export class Car {
     const s = track.samples[best], dx = this.pos.x - s.p.x, dz = this.pos.z - s.p.z;
     const off = dx * s.side.x + dz * s.side.z, along = dx * s.dir.x + dz * s.dir.z, limit = HALF + 1.2;
     this.bump = 0;
-    if (Math.abs(off) > limit) { // barrier: push back, scrub speed and turn along the wall
-      const over = off - Math.sign(off) * limit; this.pos.x -= s.side.x * over; this.pos.z -= s.side.z * over;
-      const want = Math.atan2(s.dir.x, s.dir.z), d = Math.atan2(Math.sin(want - this.heading), Math.cos(want - this.heading));
+    // An exit ramp is a second stretch of road: the car may be on either, and a wall stands only where it is on neither.
+    let wall = s, side = off, edge = limit, ramp = null;
+    if (this.branch) {
+      const { path, half } = this.branch;
+      let j = 0, near = Infinity;
+      for (let i = 0; i < path.length; i++) { const d = (path[i].p.x - this.pos.x) ** 2 + (path[i].p.z - this.pos.z) ** 2; if (d < near) { near = d; j = i; } }
+      const r = path[j], across = (this.pos.x - r.p.x) * r.side.x + (this.pos.z - r.p.z) * r.side.z, lim = half + .6;
+      const on = near < (lim + 3) ** 2 && Math.abs(across) <= lim;
+      if (Math.abs(off) <= limit) this.exiting = false;
+      else if (on) this.exiting = true;
+      if (this.exiting) { ramp = r; wall = r; side = across; edge = lim; if (j >= path.length - 3) this.arrived = true; }
+    }
+    if (Math.abs(side) > edge) { // barrier: push back, scrub speed and turn along the wall
+      const over = side - Math.sign(side) * edge; this.pos.x -= wall.side.x * over; this.pos.z -= wall.side.z * over;
+      const want = Math.atan2(wall.dir.x, wall.dir.z), d = Math.atan2(Math.sin(want - this.heading), Math.cos(want - this.heading));
       if (this.sim) this.sim.r *= .6;
       this.bump = Math.abs(Math.sin(d)) * Math.abs(this.v) / 60; this.v *= 1 - Math.min(.3, this.bump * .6); this.lat *= -.3;
       if (Math.abs(d) < Math.PI / 2) this.heading += d * .25;
     }
-    this.pos.y = s.p.y + s.slope * along;
+    this.pos.y = ramp ? ramp.p.y : s.p.y + s.slope * along;
     this.progress = this.lap * n + best + along / track.step;
     this.skid = skid;
     // Visuals

@@ -1,5 +1,8 @@
 # Changelog
 
+## 2027-01-01: Drive off at Dyckman Street
+- In northbound Free Drive, Exit 17 can be taken down the mapped ramp to Dyckman Street.
+
 ## 2027-01-01: Traffic in your lanes (Parkway Free Drive)
 - Cars keep their distance, change lanes when held up, brake behind you and collide with you. Races stay clear.
 

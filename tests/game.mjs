@@ -149,6 +149,28 @@ await step('free drive has traffic in your lanes that keeps its distance and can
   assert.equal(await run(() => apex.track.traffic.length), 0, 'races keep your lanes clear');
   await quit();
 });
+await step('free drive can leave the parkway at Dyckman Street', async () => {
+  await run(() => apex.hooks.parkway('N', true)); await racing();
+  const r = await run(() => {
+    const T = apex.track, P = apex.player, B = T.branch;
+    P.place(T, B.from - 40, 5); P.v = 18;
+    let j = 0, bumps = 0, k = 0;
+    for (; k < 3000 && !P.arrived; k++) {
+      while (j < B.path.length - 1 && (B.path[j].p.distanceTo(P.pos) < 9 || B.path[j + 1].p.distanceTo(P.pos) < B.path[j].p.distanceTo(P.pos))) j++;
+      const to = B.path[j].p; let d = Math.atan2(to.x - P.pos.x, to.z - P.pos.z) - P.heading; d = Math.atan2(Math.sin(d), Math.cos(d));
+      P.update(1 / 60, T, { steer: Math.max(-1, Math.min(1, -d * 2.6)), gas: P.v < 14 ? 1 : 0, brake: P.v > 17 ? 1 : 0 }, k / 60);
+      if (P.bump > .15) bumps++;
+    }
+    return { arrived: P.arrived, bumps, seconds: k / 60 };
+  });
+  assert.ok(r.arrived, `the ramp reaches Dyckman Street (${JSON.stringify(r)})`);
+  await wait(() => apex.state === 'done');
+  assert.match(await page.locator('#menu').innerText(), /Dyckman Street/);
+  await quit();
+  await run(() => apex.hooks.parkway('N')); await racing();
+  assert.ok(await run(() => !apex.player.branch), 'races stay on the parkway');
+  await quit();
+});
 await step('every weather and graphics setting renders', async () => {
   for (const [weather, quality] of [['Rain', 'High'], ['Snow', 'Medium'], ['Clear', 'Low'], ['Dynamic', 'Low'], ['Track', 'Low']]) {
     await settings({ weather, quality });

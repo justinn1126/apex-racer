@@ -208,6 +208,16 @@ export function buildParkway(southbound) {
   }
   // Traffic on the other carriageway: a New York mix, each with its own pace.
   const traffic = createTraffic({ group, road: opposite, rnd, step: STEP });
+  // Exit 17 can be driven (northbound): the mapped ramp pieces from the parkway down to Dyckman Street.
+  let branch = null;
+  if (!southbound) {
+    const start = at(40.8661, -73.9324), near = (r, p) => Math.hypot(r.path[0].p.x - p.x, r.path[0].p.z - p.z) < 8;
+    const first = city.ramps.find(r => near(r, start)), second = first && city.ramps.find(r => r !== first && near(r, first.path.at(-1).p));
+    if (second) {
+      const path = [...first.path, ...second.path.slice(1)].map(q => ({ p: q.p, side: q.side, dir: new V(q.side.z, 0, -q.side.x) }));
+      branch = { exit: '17', name: 'Dyckman Street', path, half: first.half, from: samples.reduce((best, s, i) => s.p.distanceToSquared(path[0].p) < samples[best].p.distanceToSquared(path[0].p) ? i : best, 0) };
+    }
+  }
   // Traffic in the player's lanes, switched on for free drive only so races stay clear.
   const own = new THREE.Group(); own.visible = false; group.add(own);
   let live = null;
@@ -456,5 +466,5 @@ export function buildParkway(southbound) {
   for (const { geo, mat, m } of lists.values()) { const inst = new THREE.InstancedMesh(geo, mat, m.length); if (!m.length) continue; m.forEach((mm, i) => inst.setMatrixAt(i, mm)); inst.castShadow = true; inst.computeBoundingSphere(); group.add(inst); }
   const backdrop = buildSkyline(); group.add(backdrop);
   const def = { name: `Henry Hudson Pkwy ${southbound ? 'South' : 'North'}`, sky: [0x3a6fb5, 0xcfe0ef], sun: 0xfff1dc, light: 2.8, fog: .0005, ground: 0x56693a, kind: 'parkway', wet: 0, night: 0 };
-  return { def, group, samples, length, step, tick, setLive, get traffic() { return own.visible ? live.cars : []; }, backdrop, open: true, startIdx, finishIdx };
+  return { def, group, samples, length, step, tick, setLive, branch, get traffic() { return own.visible ? live.cars : []; }, backdrop, open: true, startIdx, finishIdx };
 }
