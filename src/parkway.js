@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { HALF } from './tracks.js';
 import { buildSkyline } from './skyline.js';
-import { createTraffic } from './nyc-traffic.js';
+import { createTraffic, createLiveTraffic } from './nyc-traffic.js';
 import { createScenery } from './nyc-scenery.js';
 import { JUNCTIONS, PIERS } from './nyc-geo.js';
 import { ORIGIN, NORTHBOUND, SOUTHBOUND } from './hhp-data.js';
@@ -208,8 +208,17 @@ export function buildParkway(southbound) {
   }
   // Traffic on the other carriageway: a New York mix, each with its own pace.
   const traffic = createTraffic({ group, road: opposite, rnd, step: STEP });
-  const tick = traffic.tick;
-  tick(0);
+  // Traffic in the player's lanes, switched on for free drive only so races stay clear.
+  const own = new THREE.Group(); own.visible = false; group.add(own);
+  let live = null;
+  const setLive = (on, player) => {
+    own.visible = on;
+    if (!on) return;
+    live ||= createLiveTraffic({ group: own, road: samples, rnd, step: STEP, from: startIdx * STEP });
+    live.reset(player);
+  };
+  const tick = (dt, player) => { traffic.tick(dt); return own.visible ? live.tick(dt, player) : null; };
+  traffic.tick(0);
   for (let i = 0; i < n; i += 2) { const s = samples[i]; if (!opening(HALF + 3)(s)) put(pole, post, s.p.x + s.side.x * (HALF + 2.5), s.p.y + .95, s.p.z + s.side.z * (HALF + 2.5), .45, .34, .45); }
   // Street lamps: a tapered mast with an arm that curves out over the road.
   const mast = (() => {
@@ -447,5 +456,5 @@ export function buildParkway(southbound) {
   for (const { geo, mat, m } of lists.values()) { const inst = new THREE.InstancedMesh(geo, mat, m.length); if (!m.length) continue; m.forEach((mm, i) => inst.setMatrixAt(i, mm)); inst.castShadow = true; inst.computeBoundingSphere(); group.add(inst); }
   const backdrop = buildSkyline(); group.add(backdrop);
   const def = { name: `Henry Hudson Pkwy ${southbound ? 'South' : 'North'}`, sky: [0x3a6fb5, 0xcfe0ef], sun: 0xfff1dc, light: 2.8, fog: .0005, ground: 0x56693a, kind: 'parkway', wet: 0, night: 0 };
-  return { def, group, samples, length, step, tick, backdrop, open: true, startIdx, finishIdx };
+  return { def, group, samples, length, step, tick, setLive, get traffic() { return own.visible ? live.cars : []; }, backdrop, open: true, startIdx, finishIdx };
 }

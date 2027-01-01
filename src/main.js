@@ -107,6 +107,7 @@ function grid() {
     if (save.physics === 'Sim') player.useSim(save.car, { ...save.setup }, { automatic: save.gearbox === 'Automatic', tc: save.tc, abs: save.abs, stability: save.stability });
     cars.forEach((c, i) => { c.place(track, track.startIdx - i * 3, i % 2 ? 4 : -4); c.lap = 0; scene.add(c.mesh); c.update(0, track, { steer: 0, gas: 0, brake: 0 }, 0); });
     player.baseTop = player.spec.top; player.mesh.add(cockpit.group); lights = track.def.wet > .5 || track.def.snow > .5;
+    track.setLive?.(mode === 'free', player);
     return;
   }
   cars = [...rivals.map((n, i) => new Car({ ...rivalSpec, body: CARS[(save.car + i + 1) % CARS.length].body, top: rivalSpec.top * (.96 + i * .012) }, others[i][1], n, true)), player];
@@ -330,7 +331,8 @@ renderer.setAnimationLoop(now => {
   const focus = player && state !== 'menu' ? player.pos : camera.position;
   if (track.tree) track.tree(count, state === 'race' || state === 'done');
   const paused = state.startsWith('paused');
-  track.tick?.(paused ? 0 : dt);
+  const knock = track.tick?.(paused ? 0 : dt, state === 'race' || state === 'count' ? player : null);
+  if (knock?.hit > .08) { sfx.bump(knock.hit); hurt(knock.hit, knock.from); }
   const sunlit = weather.update(paused ? 0 : dt, camera.position);
   sun.target.position.copy(focus); sun.position.copy(focus).addScaledVector(sunlit.sunDir, 120); sky.position.copy(camera.position); track.backdrop?.follow(camera, sky.material.uniforms.low.value); sky.material.uniforms.time.value = t;
   if ((envAt -= dt) < 0) { envAt = 6; environment(); }

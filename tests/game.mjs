@@ -124,6 +124,31 @@ await step('parkway drives end to end both ways, then other tracks still load', 
   await quit();
   await run(() => apex.hooks.start(1, 'race')); await racing(); await quit();
 });
+await step('free drive has traffic in your lanes that keeps its distance and cannot be driven through', async () => {
+  await run(() => apex.hooks.parkway('N', true)); await racing();
+  const r = await run(() => {
+    const T = apex.track, P = apex.player, cars = T.traffic;
+    const overlaps = () => cars.filter((a, i) => cars.some((b, j) => j > i && Math.abs(a.x - b.x) < 1.8 && Math.abs(a.s - b.s) < a.half + b.half - .5)).length;
+    // Two minutes of traffic around a parked player.
+    let worst = 0, moved = 0, nearest = Infinity;
+    for (let k = 0; k < 3600; k++) { T.tick(1 / 30, P); P.v = 0; if (k % 30 === 0) worst = Math.max(worst, overlaps()); }
+    const before = cars.map(c => c.lane); for (let k = 0; k < 900; k++) { T.tick(1 / 30, P); P.v = 0; } moved = cars.filter((c, i) => c.lane !== before[i]).length;
+    // Drive flat out into the back of one.
+    const c = cars[0]; c.s = (T.startIdx + 200) * T.step; c.v = 0; c.want = .01; c.lane = 1; c.x = 0;
+    P.place(T, T.startIdx + 180, 0); P.v = 60;
+    let hit = 0;
+    for (let k = 0; k < 120; k++) { P.pos.addScaledVector(T.samples[P.idx].dir, P.v / 60); P.update(0, T, { steer: 0, gas: 0, brake: 0 }, 0); const knock = T.tick(1 / 60, P); hit = Math.max(hit, knock.hit); const s = T.samples[P.idx]; const mine = P.idx * T.step + (P.pos.x - s.p.x) * s.dir.x + (P.pos.z - s.p.z) * s.dir.z; if (Math.abs(c.x) < 1) nearest = Math.min(nearest, c.s - mine); }
+    return { count: cars.length, worst, hit, nearest };
+  });
+  assert.ok(r.count > 30, 'traffic is present');
+  assert.ok(r.worst <= 1, `traffic stays apart (${r.worst} overlaps)`);
+  assert.ok(r.hit > .5, 'running into a car is felt');
+  assert.ok(r.nearest > 3, `the player cannot pass through a car (${r.nearest.toFixed(1)} m)`);
+  await quit();
+  await run(() => apex.hooks.parkway('N')); await racing();
+  assert.equal(await run(() => apex.track.traffic.length), 0, 'races keep your lanes clear');
+  await quit();
+});
 await step('every weather and graphics setting renders', async () => {
   for (const [weather, quality] of [['Rain', 'High'], ['Snow', 'Medium'], ['Clear', 'Low'], ['Dynamic', 'Low'], ['Track', 'Low']]) {
     await settings({ weather, quality });

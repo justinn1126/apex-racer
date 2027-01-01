@@ -2,7 +2,7 @@
 
 Parkway realism (owner's priority)
 1. Terrain heights: waiting for the owner's `hhp-elevation.json` (from `elevation.html`), then streets and buildings out to 450 m (two more exports requested).
-2. Traffic in the player's lanes with collisions, lane changes and braking.
+2. traffic: entrance and exit ramp behaviour, density by time of day
 3. Night: lit windows, working street lamps, sign lighting, headlight glow.
 4. Finer asphalt, expansion joints, median barrier, facade variety.
 5. Verify sign wording against real signs.

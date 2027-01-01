@@ -1,5 +1,8 @@
 # Changelog
 
+## 2027-01-01: Traffic in your lanes (Parkway Free Drive)
+- Cars keep their distance, change lanes when held up, brake behind you and collide with you. Races stay clear.
+
 ## 2027-01-01: The parkway now starts near West 53rd Street
 - Added 12th Avenue and the West Side Highway viaduct (about 1.2 miles each way), mapped buildings, and the cruise terminal piers.
 - Signs from the owner's photos: Exit 8 (W 59 St, Ship Terminal), W 56 St, Joe DiMaggio Highway, Signal Ahead.
