@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-31: Parkway details from the owner's street photos
+- Northbound entry gantry (9A North, Bronx, Passenger Cars Only) and the museum destination board before W 79 St.
+- Exit signs use highway abbreviations (W 79 St); the paired exits read EXITS 10A-B.
+- Grey weathered pavement with wheel paths and joints, slotted concrete median, concrete parapet with pipe rail, curved-arm street lamps, leafier trees.
+
 ## Unreleased
 - Start-up retries with lighter graphics when a browser refuses 3D (reported from a TV browser), and explains what to do if it still will not.
 - Exits: lattice gantries, guide signs with exit tabs and Exit Only strips, painted gores, dotted lane lines and crash cushions where mapped ramps split, NY 9A shields.

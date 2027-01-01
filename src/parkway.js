@@ -17,11 +17,11 @@ const overWater = z => latOf(z) > 40.8771 && latOf(z) < 40.8789;
 // Exit numbers, destinations and mileposts (from West 72nd Street), per Wikipedia's exit list.
 // Each row: mile, exit number northbound / southbound (null: no sign that way), destinations.
 const EXITS = [
-  [.31, '10A-B', '10', 'West 79 Street', 'Boat Basin'], [1.14, '11', '11', 'West 96 Street', null, 'West 95 Street'], [2.27, '12', '12', 'West 125 Street'],
-  [4.07, '13', '13', 'West 158 Street'], [4.72, '14', '14', 'I-95 · Geo Washington Br', 'Cross Bronx Expwy'], [4.97, '15', null, 'Riverside Drive'],
-  [6.4, '16', null, 'Fort Tryon Park', 'The Cloisters'], [6.76, '17', '17', 'Dyckman Street'], [7.84, '18', '18', 'Kappock Street'], [8.2, '19', '19', 'West 232 Street'],
-  [8.6, '20', '20', 'West 239 Street', null, 'West 237 Street'], [9.0, '21', '21', 'West 246 Street'], [9.46, '22', '22', 'West 253 Street', 'Riverdale Ave', 'West 254 Street'],
-  [9.93, '23B', '23', 'Broadway  US 9'], [10.45, '24', '24', 'Mosholu Parkway', 'To I-87 South']
+  [.31, '10A-B', '10', 'W 79 St', 'Boat Basin'], [1.14, '11', '11', 'W 96 St', null, 'W 95 St'], [2.27, '12', '12', 'W 125 St'],
+  [4.07, '13', '13', 'W 158 St'], [4.72, '14', '14', 'I-95 · Geo Washington Br', 'Cross Bronx Expwy'], [4.97, '15', null, 'Riverside Dr'],
+  [6.4, '16', null, 'Fort Tryon Park', 'The Cloisters'], [6.76, '17', '17', 'Dyckman St'], [7.84, '18', '18', 'Kappock St'], [8.2, '19', '19', 'W 232 St'],
+  [8.6, '20', '20', 'W 239 St', null, 'W 237 St'], [9.0, '21', '21', 'W 246 St'], [9.46, '22', '22', 'W 253 St', 'Riverdale Ave', 'W 254 St'],
+  [9.93, '23B', '23', 'Broadway  US 9'], [10.45, '24', '24', 'Mosholu Pkwy', 'To I-87 South']
 ];
 export function buildParkway(southbound) {
   let seed = southbound ? 7 : 5; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -51,10 +51,14 @@ export function buildParkway(southbound) {
   };
   const canvasTex = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.colorSpace = THREE.SRGBColorSpace; return t; };
   const std = o => new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: .85, ...o });
+  // 18 m across by 12 m along: 3 m lane dashes, darker wheel paths, a tar-sealed crack and an expansion joint.
   const asphalt = canvasTex(256, 256, g => {
-    g.fillStyle = '#45474d'; g.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 9000; i++) { const v = 45 + rnd() * 55; g.fillStyle = `rgb(${v},${v},${v + 4})`; g.fillRect(rnd() * 256, rnd() * 256, 2, 2); }
-    g.fillStyle = '#d9b23a'; g.fillRect(8, 0, 5, 256); g.fillStyle = '#d9d9d4'; g.fillRect(243, 0, 5, 256); g.fillRect(87, 0, 4, 110); g.fillRect(166, 0, 4, 110);
+    g.fillStyle = '#66676a'; g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 14000; i++) { const v = 84 + rnd() * 44; g.fillStyle = `rgb(${v},${v},${v - 2})`; g.fillRect(rnd() * 256, rnd() * 256, 1.5, 1.5); }
+    g.fillStyle = 'rgba(25,25,28,.13)'; for (const lane of [47, 127, 206]) for (const dx of [-17, 9]) g.fillRect(lane + dx, 0, 9, 256);
+    g.strokeStyle = 'rgba(30,30,32,.3)'; g.lineWidth = 1; g.beginPath(); g.moveTo(139, 0); for (let y = 16; y <= 256; y += 16) g.lineTo(139 + (y < 256 ? (rnd() - .5) * 5 : 0), y); g.stroke();
+    g.fillStyle = 'rgba(20,20,22,.5)'; g.fillRect(0, 200, 256, 2);
+    g.fillStyle = '#d6a92e'; g.fillRect(8, 0, 4, 256); g.fillStyle = '#d5d5cf'; g.fillRect(243, 0, 4, 256); g.fillRect(87, 0, 3, 64); g.fillRect(166, 0, 3, 64);
   });
   // Ribbons are cut into pieces so that only the nearby road is drawn.
   const ribbon = (path, a, b, ya, yb, mat, uvLen, skip) => {
@@ -71,19 +75,30 @@ export function buildParkway(southbound) {
     }
   };
   // The road goes in first: the weather system looks for the first textured mesh.
-  ribbon(samples, -HALF, HALF, .03, .03, std({ map: asphalt }), 14);
-  ribbon(opposite, -6, 6, -.02, -.02, std({ map: asphalt }), 14);
+  ribbon(samples, -HALF, HALF, .03, .03, std({ map: asphalt }), 12);
+  ribbon(opposite, -6, 6, -.02, -.02, std({ map: asphalt }), 12);
   const offRoad = (x, z, r) => { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (grid.get(cell(x + a * 40, z + b * 40))?.some(p => !p.ramp && Math.hypot(p.x - x, p.z - z) < HALF + r)) return false; return true; };
   const city = createScenery({ group, rnd, canvasTex, clear, height });
   for (const r of city.ramps) for (const q of r.path) { const k = cell(q.p.x, q.p.z); (grid.get(k) || grid.set(k, []).get(k)).push(Object.assign(q.p, { ramp: true })); }
   const rampGrid = new Set(city.ramps.flatMap(r => r.path.map(q => `${Math.round(q.p.x / 6)},${Math.round(q.p.z / 6)}`)));
   // The barrier opens where a ramp leaves or joins.
   const opening = side => q => { const x = Math.round((q.p.x + q.side.x * side) / 6), z = Math.round((q.p.z + q.side.z * side) / 6); return [-1, 0, 1].some(a => [-1, 0, 1].some(b => rampGrid.has(`${x + a},${z + b}`))); };
-  const rail = std({ color: 0x9aa0a8, metalness: .6, roughness: .45 }), stone = std({ color: 0x8d8578, roughness: .95 }), grass = std({ color: 0x56693a }), shoulder = std({ color: 0x55565a });
+  const rail = std({ color: 0x9aa0a8, metalness: .6, roughness: .45 }), grass = std({ color: 0x56693a }), shoulder = std({ color: 0x55565a });
   for (const s of [-1, 1]) {
-    ribbon(samples, s * (HALF + 2.4), s * (HALF + 2.4), 0, 1, s < 0 ? stone : rail, 8, opening(s * (HALF + 3)));
     ribbon(samples, s * (HALF + .1), s * (HALF + 2.4), .02, 0, shoulder, 8);
   }
+  // A slotted concrete median on the left; a concrete parapet carrying a pipe rail on the right.
+  const concrete = slots => std({ map: canvasTex(64, 256, g => {
+    g.fillStyle = '#a8a294'; g.fillRect(0, 0, 64, 256);
+    for (let i = 0; i < 2500; i++) { const v = 120 + rnd() * 70; g.fillStyle = `rgba(${v},${v - 5},${v - 15},.6)`; g.fillRect(rnd() * 64, rnd() * 256, 2, 2); }
+    g.fillStyle = '#4d4940'; g.fillRect(0, 0, 64, 3);
+    if (slots) for (let y = 24; y < 256; y += 40) g.fillRect(8, y, 30, 9);
+  }) });
+  const median = concrete(true), parapet = concrete(false);
+  const barrier = (side, profile, faces) => profile.slice(1).forEach(([d, y], i) => ribbon(samples, side * (HALF + profile[i][0]), side * (HALF + d), profile[i][1], y, faces(i), 6, opening(side * (HALF + 3))));
+  barrier(-1, [[2.05, 0], [2.18, .3], [2.35, 1.05], [2.6, 1.05], [2.75, .3], [2.9, 0]], i => i === 1 ? median : parapet);
+  barrier(1, [[2.25, 0], [2.35, .8], [2.65, .8], [2.7, 0]], () => parapet);
+  ribbon(samples, HALF + 2.5, HALF + 2.5, 1.06, 1.15, rail, 8, opening(HALF + 3));
   const bank = s => -.42, wet = s => overWater(s.p.z);
   ribbon(samples, HALF + 2.4, HALF + 22, 0, bank, grass, 30, wet); ribbon(samples, -HALF - 22, -HALF - 2.4, bank, 0, grass, 30, wet);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(9000, samples.at(-1).p.z + 9000), std({ color: 0x6e6a63, roughness: 1 })); floor.rotation.x = -Math.PI / 2; floor.position.set(samples.at(-1).p.x / 2, -.5, samples.at(-1).p.z / 2); floor.receiveShadow = true; group.add(floor);
@@ -91,7 +106,7 @@ export function buildParkway(southbound) {
   city.ground();
   const rampRoad = std({ map: asphalt });
   for (const r of city.ramps) {
-    ribbon(r.path, -r.half, r.half, .015, .015, rampRoad, 14);
+    ribbon(r.path, -r.half, r.half, .015, .015, rampRoad, 12);
     for (const side of [-1, 1]) ribbon(r.path, side * r.half, side * r.half, 0, .8, rail, 8, q => !offRoad(q.p.x + q.side.x * side * r.half, q.p.z + q.side.z * side * r.half, 1.5));
   }
   // New Jersey starts where the mapped river ends to the west.
@@ -110,8 +125,17 @@ export function buildParkway(southbound) {
   for (const s of shore) { put(cube, cliff, s.far + 50, 28, s.z, 110, 58, 108); put(cube, green, s.far + 70, 62, s.z, 90, 12 + rnd() * 10, 108); }
   const facade = wall => canvasTex(64, 128, g => { g.fillStyle = wall; g.fillRect(0, 0, 64, 128); for (let y = 5; y < 122; y += 9) for (let x = 5; x < 58; x += 11) { g.fillStyle = rnd() < .15 ? '#ffe6ad' : '#2c3644'; g.fillRect(x, y, 6, 5); } });
   const blocks = ['#9a5a44', '#c4a57c', '#b7b2a8', '#7d4a3c', '#d8cdb8'].map(c => std({ map: facade(c) }));
-  const trunk = std({ color: 0x4a3426 }), leaves = [0x35612b, 0x49702f, 0x2e5130].map(c => std({ color: c })), roof = std({ color: 0x5a3b32, flatShading: true });
-  const tree = (x, y, z) => { const r = 1.8 + rnd() * 1.8; put(pole, trunk, x, y + 1.6, z, 2, 3.4, 2); put(ball, leaves[Math.floor(rnd() * 3)], x, y + 3 + r, z, r * 1.3, r, r * 1.3); };
+  const trunk = std({ color: 0x4a3426 }), leaves = [0x426f30, 0x587f36, 0x385d33].map(c => std({ color: c, flatShading: true })), roof = std({ color: 0x5a3b32, flatShading: true });
+  const crown = (() => {
+    const pos = [], nor = [], uv = [];
+    for (const [x, y, z, r] of [[0, 0, 0, .72], [.62, .1, .15, .46], [-.6, .05, -.2, .5], [.1, .55, -.3, .45], [-.2, .45, .45, .42], [.25, -.3, .55, .4], [-.1, -.25, -.65, .42], [.45, .4, .3, .36], [-.55, -.2, .35, .38]]) {
+      const g = new THREE.IcosahedronGeometry(r, 0).rotateX(x * 3).rotateY(z * 5).translate(x, y, z);
+      pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array); uv.push(...g.attributes.uv.array);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    return g;
+  })();
+  const tree = (x, y, z) => { const r = 1.8 + rnd() * 1.8; put(pole, trunk, x, y + 1.6, z, 2, 3.4, 2); put(crown, leaves[Math.floor(rnd() * 3)], x, y + 3 + r, z, r * 1.35, r * 1.15, r * 1.35, rnd() * 6); };
   const inWater = p => city.inside(city.water, p[0], p[1]);
   for (let i = 0; i < n; i += 3) {
     const s = samples[i], lat = latOf(s.p.z), woods = lat > 40.858 && lat < 40.877;
@@ -165,8 +189,21 @@ export function buildParkway(southbound) {
   const traffic = createTraffic({ group, road: opposite, rnd, step: STEP });
   const tick = traffic.tick;
   tick(0);
-  // Street lamps.
-  for (let i = 0; i < n; i += 14) { const s = samples[i], side = i % 28 ? 1 : -1, x = s.p.x + s.side.x * side * (HALF + 3.4), z = s.p.z + s.side.z * side * (HALF + 3.4); put(pole, post, x, s.p.y + 4.5, z, 1, 9, 1); put(ball, bulb, x, s.p.y + 9, z, .35, .25, .35); }
+  for (let i = 0; i < n; i += 2) { const s = samples[i]; if (!opening(HALF + 3)(s)) put(pole, post, s.p.x + s.side.x * (HALF + 2.5), s.p.y + .95, s.p.z + s.side.z * (HALF + 2.5), .45, .34, .45); }
+  // Street lamps: a tapered mast with an arm that curves out over the road.
+  const mast = (() => {
+    const parts = [new THREE.CylinderGeometry(.1, .17, 8.6, 8).translate(0, 4.3, 0),
+      new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(new V(0, 8.5, 0), new V(.3, 9.9, 0), new V(2.7, 10, 0)), 10, .08, 6),
+      new THREE.BoxGeometry(.85, .22, .36).translate(3, 9.97, 0)].map(p => p.toNonIndexed());
+    const g = new THREE.BufferGeometry();
+    for (const name of ['position', 'normal', 'uv']) g.setAttribute(name, new THREE.Float32BufferAttribute(parts.flatMap(p => [...p.attributes[name].array]), name === 'uv' ? 2 : 3));
+    return g;
+  })();
+  const grey = std({ color: 0x8b9097, metalness: .7, roughness: .45 });
+  for (let i = 0; i < n; i += 14) {
+    const s = samples[i], side = i % 28 ? 1 : -1, x = s.p.x + s.side.x * side * (HALF + 3.4), z = s.p.z + s.side.z * side * (HALF + 3.4), ry = Math.atan2(side * s.side.z, -side * s.side.x);
+    put(mast, grey, x, s.p.y, z, 1, 1, 1, ry); put(cube, bulb, x + Math.cos(ry) * 3, s.p.y + 9.84, z - Math.sin(ry) * 3, .5, .06, .22, ry);
+  }
   // Signs, laid out like US highway guide signs: white border, rounded corners, a numbered exit tab on the
   // upper right, and a yellow strip for lanes that must leave. A panel is drawn once; rows are [text, size].
   const FONT = '"Overpass", "Highway Gothic", "Roboto Condensed", "Arial Narrow", Arial, sans-serif';
@@ -174,10 +211,11 @@ export function buildParkway(southbound) {
     const tex = canvasTex(512, Math.round(512 * h / w), c => {
       const H = c.canvas.height, top = tab ? H * .2 : 0, strip = only ? H * .24 : 0;
       const plate = (x, y, pw, ph, fill, edge) => { c.fillStyle = fill; c.beginPath(); c.roundRect(x, y, pw, ph, 18); c.fill(); c.strokeStyle = edge; c.lineWidth = 6; c.beginPath(); c.roundRect(x + 7, y + 7, pw - 14, ph - 14, 12); c.stroke(); };
-      if (tab) plate(302, 0, 210, top + 22, background, ink);
+      const wide = tab?.startsWith('EXITS');
+      if (tab) plate(wide ? 20 : 302, 0, wide ? 472 : 210, top + 22, background, ink);
       plate(0, top, 512, H - top, background, ink);
       c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = ink;
-      if (tab) { c.font = `700 ${Math.round(top * .66)}px ${FONT}`; c.fillText(tab, 407, top * .56, 182); }
+      if (tab) { c.font = `700 ${Math.round(top * .66)}px ${FONT}`; c.fillText(tab, wide ? 256 : 407, top * .56, wide ? 440 : 182); }
       if (only) {
         c.fillStyle = '#f7c600'; c.fillRect(13, H - strip - 13, 486, strip);
         c.fillStyle = '#111'; c.font = `800 ${Math.round(strip * .6)}px ${FONT}`; c.fillText(only, 226, H - 13 - strip / 2, 360);
@@ -283,7 +321,7 @@ export function buildParkway(southbound) {
       if (near < 100 && Math.abs(best - guess) < nearest) { nearest = Math.abs(best - guess); at0 = best; }
     }
     const before = at0 - Math.round(402 / step);
-    if (before > startIdx + 40 && before < finishIdx) { const k = free(before); taken.push(k); gantry(k, panel(11, 4.8, sign, '#fff', [...rows, ['\u00bc MILE', 40]], `EXIT ${no}`), -3); }
+    if (before > startIdx + 40 && before < finishIdx) { const k = free(before); taken.push(k); gantry(k, panel(11, 4.8, sign, '#fff', [...rows, ['\u00bc MILE', 40]], `EXIT${no.includes('A-B') ? 'S' : ''} ${no}`), -3); }
     if (at0 > startIdx + 25 && at0 < finishIdx - 30) {
       const k = free(at0); taken.push(k);
       gantry(k, panel(11, 5.4, sign, '#fff', rows, `EXIT ${no}`, 'EXIT  ONLY'), -3);
@@ -302,7 +340,43 @@ export function buildParkway(southbound) {
   const bridgeSign = indexAt(southbound ? 5.3 : 4.3); roadside(free(bridgeSign), panel(4.6, 2.6, sign, '#fff', [['GEORGE WASHINGTON', 46], ['BRIDGE  ↗', 56]]));
   if (southbound) roadside(finishIdx - 70, panel(5, 2.4, sign, '#fff', [['West Side Highway', 52], ['DOWNTOWN', 60]]));
   else roadside(finishIdx - 70, panel(5, 2.4, sign, '#fff', [['Saw Mill River Pkwy', 52], ['YONKERS · UPSTATE', 46]]));
-  gantry(startIdx + 8, panel(14, 2.6, sign, '#fff', [[`HENRY HUDSON PKWY ${direction}`, 40], [southbound ? 'Manhattan  ·  W 72 Street' : 'Riverdale  ·  Yonkers', 30]]));
+  const board = (w, h, draw) => {
+    const face = new THREE.MeshBasicMaterial({ map: canvasTex(1024, Math.round(1024 * h / w), draw), transparent: true, alphaTest: .5 });
+    return new THREE.Mesh(new THREE.BoxGeometry(w, h, .1), [rail, rail, rail, rail, face, face]);
+  };
+  const box2 = (c, x, y, w, h, fill, edge) => { c.fillStyle = fill; c.beginPath(); c.roundRect(x, y, w, h, 16); c.fill(); c.strokeStyle = edge; c.lineWidth = 5; c.beginPath(); c.roundRect(x + 7, y + 7, w - 14, h - 14, 10); c.stroke(); };
+  const write = (c, text, x, y, size, max, ink = '#fff') => { c.fillStyle = ink; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `700 ${size}px ${FONT}`; c.fillText(text, x, y, max); };
+  if (southbound) gantry(startIdx + 8, panel(14, 2.6, sign, '#fff', [['HENRY HUDSON PKWY SOUTH', 40], ['Manhattan  ·  W 72 Street', 30]]));
+  else gantry(startIdx + 8, board(11, 4.3, c => {
+    const H = c.canvas.height;
+    box2(c, 0, 0, 1024, H - 84, sign, '#fff');
+    write(c, 'NORTH', 130, 48, 48, 200);
+    c.fillStyle = '#fff'; c.beginPath(); for (const [x, y] of [[80, 90], [130, 78], [180, 90], [190, 160], [130, 200], [70, 160]]) c.lineTo(x, y); c.fill();
+    write(c, '9A', 130, 138, 64, 100, '#111');
+    write(c, 'H Hudson Pkwy', 600, 88, 88, 700); write(c, 'Bronx', 600, 182, 88, 700);
+    c.fillStyle = '#fff'; for (const x of [110, 512, 914]) { c.beginPath(); for (const [px, py] of [[-14, 0], [14, 0], [14, 22], [34, 22], [0, 58], [-34, 22], [-14, 22]]) c.lineTo(x + px, H - 160 + py); c.fill(); }
+    box2(c, 252, H - 76, 520, 76, '#fff', '#111'); write(c, 'PASSENGER CARS ONLY', 512, H - 37, 42, 470, '#111');
+  }));
+  if (!southbound) {
+    // The museum destination board before the West 79th Street exit.
+    const i = Math.max(startIdx + 28, indexAt(.31) - 50), g = holder(i), x = -(HALF + 6.5);
+    const museums = board(6, 7.2, c => {
+      const H = c.canvas.height;
+      box2(c, 180, 0, 664, 270, sign, '#fff');
+      ['METROPOLITAN', 'MUSEUM OF', 'ART  \u2197'].forEach((t, k) => write(c, t, 512, 58 + k * 78, 76, 600));
+      box2(c, 180, 274, 780, 126, sign, '#fff'); write(c, 'USE W 79 ST EXIT', 570, 338, 82, 730);
+      box2(c, 0, 404, 1024, H - 404, sign, '#fff');
+      const cells = [['AMERICAN', 'MUSEUM', 'OF NATURAL', 'HISTORY'], ['CHILDREN\u2019S', 'MUSEUM OF', 'MANHATTAN'], ['JCC', 'IN', 'MANHATTAN'], ['LINCOLN', 'CENTER'], ['NEW YORK', 'HISTORICAL', 'SOCIETY'], ['NEW YORK', 'INSTITUTE', 'OF', 'TECHNOLOGY']];
+      const cw = 1024 / 3, ch = (H - 404) / 2;
+      cells.forEach((lines, k) => { const cx = (k % 3 + .5) * cw, cy = 404 + (Math.floor(k / 3) + .5) * ch; lines.forEach((t, j) => write(c, t, cx, cy + (j - (lines.length - 1) / 2) * 68, 62, cw - 30)); });
+      c.fillStyle = '#fff'; c.fillRect(341, 404, 5, H - 404); c.fillRect(682, 404, 5, H - 404); c.fillRect(0, 404 + ch, 1024, 5);
+    });
+    for (const dx of [-2, 2]) mesh(new THREE.BoxGeometry(.22, 3, .22), post, new V(x + dx, 1.5, 0), g);
+    museums.position.set(x, 6.6, -.14); museums.rotation.y = Math.PI; g.add(museums); taken.push(i);
+    // Cut back the trees that would hide it from the road.
+    const sight = samples.slice(i - 22, i + 2).map(q => q.p.clone().addScaledVector(q.side, HALF + 7)), at = new V();
+    for (const { mat, m } of lists.values()) if (mat === trunk || leaves.includes(mat)) m.splice(0, m.length, ...m.filter(mm => { at.setFromMatrixPosition(mm); return !sight.some(p => Math.hypot(p.x - at.x, p.z - at.z) < 10); }));
+  }
   gantry(finishIdx, panel(14, 2.6, '#b4141c', '#fff', [['FINISH', 70]]));
   // Henry Hudson Bridge: steel arch beneath the deck.
   const steel = std({ color: 0x5f7488, metalness: .7, roughness: .4 });
@@ -336,7 +410,7 @@ export function buildParkway(southbound) {
   const lh = at(40.8502, -73.9469); mesh(new THREE.CylinderGeometry(1.6, 2.6, 12, 12), red, lh.clone().setY(6)); mesh(new THREE.ConeGeometry(2.2, 2.5, 12), red, lh.clone().setY(13.2));
   const rc = at(40.8119, -73.963); box(22, 118, 22, lime, rc.x, 59, rc.z); box(20, 32, 70, lime, rc.x, 16, rc.z - 40); mesh(new THREE.ConeGeometry(9, 16, 4), lime, rc.clone().setY(126));
   const gt = at(40.8134, -73.963); box(30, 20, 30, lime, gt.x, 10, gt.z); mesh(new THREE.CylinderGeometry(10, 10, 14, 24), lime, gt.clone().setY(27)); mesh(new THREE.ConeGeometry(12, 9, 24), lime, gt.clone().setY(38));
-  for (const { geo, mat, m } of lists.values()) { const inst = new THREE.InstancedMesh(geo, mat, m.length); m.forEach((mm, i) => inst.setMatrixAt(i, mm)); inst.castShadow = true; inst.computeBoundingSphere(); group.add(inst); }
+  for (const { geo, mat, m } of lists.values()) { const inst = new THREE.InstancedMesh(geo, mat, m.length); if (!m.length) continue; m.forEach((mm, i) => inst.setMatrixAt(i, mm)); inst.castShadow = true; inst.computeBoundingSphere(); group.add(inst); }
   const backdrop = buildSkyline(); group.add(backdrop);
   const def = { name: `Henry Hudson Pkwy ${southbound ? 'South' : 'North'}`, sky: [0x3a6fb5, 0xcfe0ef], sun: 0xfff1dc, light: 2.8, fog: .0005, ground: 0x56693a, kind: 'parkway', wet: 0, night: 0 };
   return { def, group, samples, length, step, tick, backdrop, open: true, startIdx, finishIdx };
