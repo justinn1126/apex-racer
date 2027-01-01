@@ -23,7 +23,7 @@ for (let i = 0; i < CARS.length; i++) {
   const straight = drive(i, 0, 5, { gas: 1 }).body;
   assert.ok(Math.abs(straight.heading) < .01, `${CARS[i].name} drives straight without steering`);
 }
-for (const [name, path, metres] of [['northbound', NORTHBOUND, 17556], ['southbound', SOUTHBOUND, 17129]]) {
+for (const [name, path, metres] of [['northbound', NORTHBOUND, 19423], ['southbound', SOUTHBOUND, 19058]]) {
   const length = path.slice(1).reduce((a, p, i) => a + Math.hypot(p[0] - path[i][0], p[1] - path[i][1]), 0);
   assert.ok(Math.abs(length - metres) < 60, `${name} is true length (${Math.round(length)} m)`);
 }

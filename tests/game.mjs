@@ -111,10 +111,10 @@ await step('every drag length finishes', async () => {
   await run(() => { apex.autopilot = false; }); await quit();
 });
 await step('parkway drives end to end both ways, then other tracks still load', async () => {
-  for (const [dir, miles] of [['N', 10.91], ['S', 10.64]]) {
+  for (const [dir, miles] of [['N', 12.07], ['S', 11.84]]) {
     await run(d => apex.hooks.parkway(d), dir); await racing();
     assert.ok(Math.abs(await run(() => apex.track.length / 1609.34) - miles) < .05, 'true length');
-    const r = await simulate(330);
+    const r = await simulate(370);
     for (const c of r.cars) assert.ok(c.ok && c.gone > miles * 1609 - 100, `${dir}: ${c.name} stopped at ${Math.round(c.gone)} m`);
     assert.equal(r.walls, 0, 'the computer driver never hits a wall');
     await page.waitForTimeout(500); await quit();

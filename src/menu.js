@@ -38,7 +38,7 @@ export const menu = {
   },
   parkway() {
     const best = k => save.best[k] ? '  ·  best ' + time(save.best[k]) : '';
-    show('HENRY HUDSON PARKWAY', 'The real route at true length, about 11 miles. Scenery and heights are approximate.\nMap data © OpenStreetMap contributors', [
+    show('HENRY HUDSON PARKWAY', 'The real route at true length, about 12 miles. Scenery and heights are approximate.\nMap data © OpenStreetMap contributors', [
       ['Race Northbound' + best('hhpN'), go(() => hooks.parkway('N'))], ['Race Southbound' + best('hhpS'), go(() => hooks.parkway('S'))],
       ['Free Drive Northbound', go(() => hooks.parkway('N', true))], ['Free Drive Southbound', go(() => hooks.parkway('S', true))], ['Back', go(menu.main)]], menu.main);
   },

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2027-01-01: The parkway now starts near West 53rd Street
+- Added 12th Avenue and the West Side Highway viaduct (about 1.2 miles each way), mapped buildings, and the cruise terminal piers.
+- Signs from the owner's photos: Exit 8 (W 59 St, Ship Terminal), W 56 St, Joe DiMaggio Highway, Signal Ahead.
+- Viaduct height (8 m) and sign positions on this stretch are estimates.
+
 ## 2026-12-31: Parkway details from the owner's street photos
 - Northbound entry gantry (9A North, Bronx, Passenger Cars Only) and the museum destination board before W 79 St.
 - Exit signs use highway abbreviations (W 79 St); the paired exits read EXITS 10A-B.

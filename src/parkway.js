@@ -5,14 +5,16 @@ import { HALF } from './tracks.js';
 import { buildSkyline } from './skyline.js';
 import { createTraffic } from './nyc-traffic.js';
 import { createScenery } from './nyc-scenery.js';
-import { JUNCTIONS } from './nyc-geo.js';
+import { JUNCTIONS, PIERS } from './nyc-geo.js';
 import { ORIGIN, NORTHBOUND, SOUTHBOUND } from './hhp-data.js';
 const V = THREE.Vector3, LEAD = 60, RUNOFF = 250, STEP = 3;
 const north = lat => (lat - ORIGIN.lat) * ORIGIN.my, at = (lat, lon) => new V(-(lon - ORIGIN.lon) * ORIGIN.mx, 0, north(lat));
 const latOf = z => ORIGIN.lat + z / ORIGIN.my;
 const smooth = THREE.MathUtils.smoothstep;
-// The road climbs to cross the Harlem River on the Henry Hudson Bridge.
-const height = z => 24 * smooth(z, north(40.871), north(40.8764)) * (1 - smooth(z, north(40.8798), north(40.8855)));
+// The West Side Highway viaduct from about West 59th to 72nd Street, and the climb over the Harlem River
+// on the Henry Hudson Bridge. Both heights are estimates until surveyed elevation is added.
+const viaduct = z => 8 * smooth(z, north(40.7711), north(40.7733)) * (1 - smooth(z, north(40.7796), north(40.7816)));
+const height = z => viaduct(z) + 24 * smooth(z, north(40.871), north(40.8764)) * (1 - smooth(z, north(40.8798), north(40.8855)));
 const overWater = z => latOf(z) > 40.8771 && latOf(z) < 40.8789;
 // Exit numbers, destinations and mileposts (from West 72nd Street), per Wikipedia's exit list.
 // Each row: mile, exit number northbound / southbound (null: no sign that way), destinations.
@@ -99,9 +101,13 @@ export function buildParkway(southbound) {
   barrier(-1, [[2.05, 0], [2.18, .3], [2.35, 1.05], [2.6, 1.05], [2.75, .3], [2.9, 0]], i => i === 1 ? median : parapet);
   barrier(1, [[2.25, 0], [2.35, .8], [2.65, .8], [2.7, 0]], () => parapet);
   ribbon(samples, HALF + 2.5, HALF + 2.5, 1.06, 1.15, rail, 8, opening(HALF + 3));
-  const bank = s => -.42, wet = s => overWater(s.p.z);
+  const bank = s => -.42, wet = s => overWater(s.p.z) || viaduct(s.p.z) > .6;
+  // Deck edges and piers of the viaduct.
+  const girder = std({ color: 0x77746c }), low = s => viaduct(s.p.z) < 1.5;
+  for (const [path, half] of [[samples, HALF + 2.9], [opposite, 6.4]]) for (const side of [-1, 1]) ribbon(path, side * half, side * half, -1.3, .02, girder, 8, low);
   ribbon(samples, HALF + 2.4, HALF + 22, 0, bank, grass, 30, wet); ribbon(samples, -HALF - 22, -HALF - 2.4, bank, 0, grass, 30, wet);
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(9000, samples.at(-1).p.z + 9000), std({ color: 0x6e6a63, roughness: 1 })); floor.rotation.x = -Math.PI / 2; floor.position.set(samples.at(-1).p.x / 2, -.5, samples.at(-1).p.z / 2); floor.receiveShadow = true; group.add(floor);
+  const ends = [samples[0].p.z, samples.at(-1).p.z], zMin = Math.min(...ends), zMax = Math.max(...ends);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(9000, zMax - zMin + 9000), std({ color: 0x6e6a63, roughness: 1 })); floor.rotation.x = -Math.PI / 2; floor.position.set(1500, -.5, (zMin + zMax) / 2); floor.receiveShadow = true; group.add(floor);
   // The Hudson and Harlem rivers and the parks, from the map; then the ramps.
   city.ground();
   const rampRoad = std({ map: asphalt });
@@ -116,7 +122,7 @@ export function buildParkway(southbound) {
     for (let k = 0; k < n; k++) { const x = r[i] + (r[j] - r[i]) * k / n, z = r[i + 1] + (r[j + 1] - r[i + 1]) * k / n, key = Math.round(z / 100); banks.set(key, Math.max(banks.get(key) ?? -1e9, x)); }
   }
   const shore = [], end = north(40.902);
-  for (let k = -12; k <= end / 100 + 12; k++) { let best = -1e9; for (let d = -4; d <= 4; d++) best = Math.max(best, banks.get(k + d) ?? -1e9); shore.push({ z: k * 100, far: best > -1e9 ? best : shore.at(-1)?.far ?? 1400 }); }
+  for (let k = -30; k <= end / 100 + 12; k++) { let best = -1e9; for (let d = -4; d <= 4; d++) best = Math.max(best, banks.get(k + d) ?? -1e9); shore.push({ z: k * 100, far: best > -1e9 ? best : shore.at(-1)?.far ?? 1400 }); }
   const cliff = std({ color: 0x6d6258, flatShading: true }), green = std({ color: 0x3c5530, flatShading: true });
   // Instanced scenery, grouped by stretch of road.
   const o = new THREE.Object3D(), lists = new Map();
@@ -172,7 +178,22 @@ export function buildParkway(southbound) {
   const glassTex = (() => { const t = canvasTex(64, 256, g => { g.fillStyle = '#6f8aa3'; g.fillRect(0, 0, 64, 256); g.fillStyle = '#a9c2d8'; for (let y = 2; y < 256; y += 7) g.fillRect(0, y, 64, 3); g.fillStyle = '#3d5369'; for (let x = 0; x < 64; x += 8) g.fillRect(x, 0, 1, 256); }); return std({ map: t, metalness: .5, roughness: .25 }); })();
   const tower = (lat, lon, w, tall, spire) => { const p = at(lat, lon); put(cube, glassTex, p.x, tall / 2, p.z, w, tall, w); if (spire) { put(cube, glassTex, p.x, tall + 9, p.z, w * .55, 18, w * .55); put(pole, post, p.x, tall + 18 + spire / 2, p.z, 6, spire, 6); } };
   tower(40.7663, -73.981, 34, 470, 0); tower(40.7616, -73.9718, 28, 425, 0); tower(40.7647, -73.9774, 22, 435, 0); tower(40.7666, -73.9827, 30, 306, 25); tower(40.7681, -73.9824, 46, 229, 0);
-  for (let k = 0; k < 70; k++) tower(40.762 + rnd() * .016, -73.992 + rnd() * .016, 24 + rnd() * 22, 90 + rnd() ** 2 * 180, rnd() < .15 ? 20 : 0);
+  for (let k = 0; k < 70; k++) {
+    const lat = 40.762 + rnd() * .016, lon = -73.986 + rnd() * .014, w = 24 + rnd() * 22, tall = 90 + rnd() ** 2 * 180, spire = rnd() < .15 ? 20 : 0, p = at(lat, lon);
+    if (clear(p.x, p.z, w)) tower(lat, lon, w, tall, spire);
+  }
+  // Piers in the Hudson, with the ship terminal sheds.
+  const pierDeck = std({ color: 0x6f6a60 }), shed = std({ color: 0xc4c8cc, roughness: .7 });
+  for (const [terminal, ring] of PIERS) {
+    const pts = Array.from({ length: ring.length / 2 }, (_, i) => [ring[i * 2], ring[i * 2 + 1]]);
+    const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length, cz = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+    const slab = (scale, y, tall, mat) => {
+      const shape = new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(cx + (x - cx) * scale, -(cz + (z - cz) * scale))));
+      const m = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: tall, bevelEnabled: false }).rotateX(-Math.PI / 2), mat); m.position.y = y; group.add(m);
+    };
+    slab(1, -.45, 1.4, pierDeck); if (terminal) slab(.86, .9, 13, shed);
+  }
+  for (let i = 0; i < n; i += 10) for (const [path, half] of [[samples, HALF], [opposite, 4]]) { const s = path[i]; if (s && !low(s)) for (const side of [-1, 1]) put(cube, girder, s.p.x + s.side.x * side * half, s.p.y / 2 - .6, s.p.z + s.side.z * side * half, 1.6, s.p.y - .9, 1.6); }
   for (const s of shore) if (rnd() < .4) { const tall = 25 + rnd() ** 2 * 110; put(cube, rnd() < .4 ? glassTex : blocks[Math.floor(rnd() * blocks.length)], s.far + 45 + rnd() * 40, 62 + tall / 2, s.z, 22, tall, 22); }
   // Stone-arch overpasses, as on the parkway's side streets.
   const granite = std({ color: 0x8b8274, roughness: .95 });
@@ -332,22 +353,35 @@ export function buildParkway(southbound) {
   // Route markers, speed limits, restrictions and the bridge toll.
   const direction = southbound ? 'SOUTH' : 'NORTH';
   for (let mile = .15; mile < 10.8; mile += 1.3) { const i = indexAt(mile); if (i > startIdx + 30 && i < finishIdx - 30) roadside(free(i + 40), shield(direction), 2.4); }
-  for (const [mile, mph] of [[.6, 50], [2.6, 50], [5.3, 50], [7.0, 40], [7.9, southbound ? 45 : 40], [8.8, 50], [10.2, 50]]) { const i = indexAt(mile); if (i > startIdx && i < finishIdx) roadside(free(i - 30), panel(1.8, 2.3, '#ffffff', '#111', [['SPEED', 100], ['LIMIT', 100], [String(mph), 250]]), 2.2); }
-  roadside(startIdx + 45, panel(3.4, 2.4, '#ffffff', '#111', [['PASSENGER', 80], ['CARS ONLY', 80], ['NO TRUCKS', 80]]));
+  for (const [mile, mph] of [[.6, 50], [2.6, 50], [5.3, 50], [7.0, 40], [7.9, southbound ? 45 : 40], [8.8, 50], [10.2, 50]]) { const i = indexAt(mile); if (i > startIdx && i < finishIdx) roadside(free(i - 30), panel(1.8, 2.3, '#cfd2d4', '#111', [['SPEED', 100], ['LIMIT', 100], [String(mph), 250]]), 2.2); }
+  if (southbound) roadside(startIdx + 45, panel(3.4, 2.4, '#cfd2d4', '#111', [['PASSENGER', 80], ['CARS ONLY', 80], ['NO TRUCKS', 80]]));
   const toll = free(indexAt(southbound ? 7.72 : 7.25)); taken.push(toll);
   gantry(toll, panel(15, 3.4, '#5b2a86', '#fff', [['HENRY HUDSON BRIDGE', 46], ['CASHLESS TOLL  ·  E-ZPASS', 40]]));
   const border = indexAt(southbound ? 7.3 : 7.65); roadside(free(border), panel(4.6, 2.4, sign, '#fff', [['WELCOME TO', 46], [southbound ? 'MANHATTAN' : 'THE BRONX', 78]]));
   const bridgeSign = indexAt(southbound ? 5.3 : 4.3); roadside(free(bridgeSign), panel(4.6, 2.6, sign, '#fff', [['GEORGE WASHINGTON', 46], ['BRIDGE  ↗', 56]]));
-  if (southbound) roadside(finishIdx - 70, panel(5, 2.4, sign, '#fff', [['West Side Highway', 52], ['DOWNTOWN', 60]]));
-  else roadside(finishIdx - 70, panel(5, 2.4, sign, '#fff', [['Saw Mill River Pkwy', 52], ['YONKERS · UPSTATE', 46]]));
+  if (!southbound) roadside(finishIdx - 70, panel(5, 2.4, sign, '#fff', [['Saw Mill River Pkwy', 52], ['YONKERS · UPSTATE', 46]]));
   const board = (w, h, draw) => {
     const face = new THREE.MeshBasicMaterial({ map: canvasTex(1024, Math.round(1024 * h / w), draw), transparent: true, alphaTest: .5 });
-    return new THREE.Mesh(new THREE.BoxGeometry(w, h, .1), [rail, rail, rail, rail, face, face]);
+    const ghost = new THREE.MeshBasicMaterial({ visible: false });
+    return new THREE.Mesh(new THREE.BoxGeometry(w, h, .1), [ghost, ghost, ghost, ghost, face, face]);
   };
   const box2 = (c, x, y, w, h, fill, edge) => { c.fillStyle = fill; c.beginPath(); c.roundRect(x, y, w, h, 16); c.fill(); c.strokeStyle = edge; c.lineWidth = 5; c.beginPath(); c.roundRect(x + 7, y + 7, w - 14, h - 14, 10); c.stroke(); };
   const write = (c, text, x, y, size, max, ink = '#fff') => { c.fillStyle = ink; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `700 ${size}px ${FONT}`; c.fillText(text, x, y, max); };
+  const indexLat = lat => { let best = 0; samples.forEach((s, i) => { if (Math.abs(s.p.z - north(lat)) < Math.abs(samples[best].p.z - north(lat))) best = i; }); return best; };
+  const plate = (w, h, lines, fill = '#cfd2d4') => panel(w, h, fill, '#111', lines.map(t => [t, 78]));
+  const hang = (lat, signs) => { const k = indexLat(lat); taken.push(k); gantry(k, signs[0][0], signs[0][1]); for (const [sign2, dx] of signs.slice(1)) { sign2.position.set(dx, 7.7, -.36); sign2.rotation.y = Math.PI; group.children.at(-1).add(sign2); } };
+  if (southbound) {
+    hang(40.7767, [[panel(4.4, 3.4, sign, '#fff', [['W 56 St', 70], ['\u00bd MILE', 62], ['LEFT EXIT', 52]]), 2.4], [panel(4.4, 3.4, sign, '#fff', [['Ship', 66], ['Terminal', 66], ['\u00bd MILE', 54]]), -2.6]]);
+    hang(40.7735, [[panel(4.6, 2.6, sign, '#fff', [['Joe DiMaggio', 62], ['Highway', 62]]), 1.6], [panel(5.4, 2.8, sign, '#fff', [['Ship Terminal', 74], ['RIGHT LANE', 52]]), -4]]);
+    hang(40.7706, [[panel(4.6, 2.8, '#f7c600', '#111', [['SIGNAL', 70], ['AHEAD', 70], ['\u00bc MILE', 70]]), 0], [plate(2.9, 2.8, ['SPEED', 'ZONE', 'AHEAD']), 4], [plate(2.9, 2.8, ['SPEED', 'ZONE', 'AHEAD']), -4]]);
+  } else {
+    // Exit 8, before the ramp up to the viaduct.
+    const k = indexLat(40.7690); taken.push(k);
+    gantry(k, panel(6.4, 4.2, sign, '#fff', [['W 59 St', 72], ['Ship Terminal', 66], ['\u2197', 90]], 'EXIT 8'), -5);
+    const under = plate(4.6, .8, ['ALL TRUCKS AND BUSES']); under.position.set(-5, 5.1, -.34); under.rotation.y = Math.PI; group.children.at(-1).add(under);
+  }
   if (southbound) gantry(startIdx + 8, panel(14, 2.6, sign, '#fff', [['HENRY HUDSON PKWY SOUTH', 40], ['Manhattan  ·  W 72 Street', 30]]));
-  else gantry(startIdx + 8, board(11, 4.3, c => {
+  else { const k = indexLat(40.7702); taken.push(k); gantry(k, board(16, 4.3, c => {
     const H = c.canvas.height;
     box2(c, 0, 0, 1024, H - 84, sign, '#fff');
     write(c, 'NORTH', 130, 48, 48, 200);
@@ -356,7 +390,7 @@ export function buildParkway(southbound) {
     write(c, 'H Hudson Pkwy', 600, 88, 88, 700); write(c, 'Bronx', 600, 182, 88, 700);
     c.fillStyle = '#fff'; for (const x of [110, 512, 914]) { c.beginPath(); for (const [px, py] of [[-14, 0], [14, 0], [14, 22], [34, 22], [0, 58], [-34, 22], [-14, 22]]) c.lineTo(x + px, H - 160 + py); c.fill(); }
     box2(c, 252, H - 76, 520, 76, '#fff', '#111'); write(c, 'PASSENGER CARS ONLY', 512, H - 37, 42, 470, '#111');
-  }));
+  })); }
   if (!southbound) {
     // The museum destination board before the West 79th Street exit.
     const i = Math.max(startIdx + 28, indexAt(.31) - 50), g = holder(i), x = -(HALF + 6.5);
