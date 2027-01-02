@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Apex Racer: Inwood map collector</title>
+<style>
+body{margin:0;padding:24px;background:#0b0d12;color:#fff;font:18px/1.5 system-ui}
+button,a.save{display:block;box-sizing:border-box;width:100%;margin:16px 0;padding:18px;border:0;border-radius:8px;background:#ff4d4d;color:#fff;font:700 20px system-ui;text-align:center;text-decoration:none}
+button:disabled{opacity:.4}
+</style>
+</head>
+<body>
+<h1>Inwood map collector</h1>
+<p>This downloads Inwood's streets and buildings from OpenStreetMap and saves them to one file. Keep this page open until the Save button appears.</p>
+<button id="go">Start</button>
+<p id="say"></p>
+<div id="done"></div>
+<script type="module">
+const $ = id => document.getElementById(id), box = '(40.858,-73.936,40.879,-73.906)';
+const SERVERS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
+const PARTS = [
+  ['streets', [`way["highway"~"primary|secondary|tertiary|residential|unclassified|living_street|_link"]`, `node["highway"="traffic_signals"]`, `way["railway"="subway"]`, `way["leisure"="park"]`]],
+  ['buildings', [`way["building"]`]]
+];
+const wait = ms => new Promise(r => setTimeout(r, ms));
+async function fetchPart(name, filters) {
+  const why = [];
+  for (let round = 0; round < 2; round++) for (const server of SERVERS) {
+    $('say').textContent = `Downloading ${name} from ${new URL(server).host}…`;
+    // The comment makes every request unique, so a server never rejects it as a repeat.
+    const query = `/* ${name} ${Date.now()} */[out:json][timeout:90];(${filters.map(f => f + box + ';').join('')});out geom;`;
+    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 120000);
+    try {
+      const r = await fetch(server, { method: 'POST', body: new URLSearchParams({ data: query }), signal: stop.signal });
+      if (!r.ok) throw new Error('status ' + r.status);
+      const data = await r.json();
+      // An error can arrive as a normal reply with a remark and nothing else.
+      if (!data.elements?.length || /error/i.test(data.remark || '')) throw new Error(data.remark || 'empty reply');
+      return data.elements;
+    } catch (e) { why.push(`${new URL(server).host}: ${e.message}`); await wait(3000); }
+    finally { clearTimeout(timer); }
+  }
+  throw new Error(`Could not get the ${name}.\n${why.join('\n')}`);
+}
+const got = {};
+$('go').onclick = async () => {
+  $('go').disabled = true; $('done').textContent = '';
+  try {
+    // Finished parts are kept, so pressing Start again only fetches what is missing.
+    for (const [name, filters] of PARTS) got[name] ||= await fetchPart(name, filters);
+    const blob = new Blob([JSON.stringify({ source: 'OpenStreetMap (ODbL)', ...got })], { type: 'application/json' });
+    const a = Object.assign(document.createElement('a'), { className: 'save', href: URL.createObjectURL(blob), download: 'inwood-map.json', textContent: 'Save the file' });
+    $('done').append(a);
+    $('say').textContent = `Done: ${got.streets.length} street items and ${got.buildings.length} buildings. Tap Save, then send the file in the chat.`;
+    $('go').hidden = true;
+  } catch (e) {
+    $('say').style.whiteSpace = 'pre-wrap'; $('say').textContent = e.message + '\n\nSend a screenshot of this, or wait a minute and tap Start again.';
+    $('go').disabled = false;
+  }
+};
+</script>
+</body>
+</html>
