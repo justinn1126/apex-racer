@@ -26,3 +26,5 @@ Phase 7, customisation
 Ongoing
 - Check frame rate on the owner's phone and add level of detail if needed.
 - The owner can protect `main` in GitHub: Settings, Branches, require the "test" check.
+
+- Inwood: traffic, pedestrians, parked cars, hills, night lighting, storefronts matched to photos.

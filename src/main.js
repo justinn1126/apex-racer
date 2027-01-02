@@ -13,6 +13,7 @@ import { save, persist, CARS, COLORS } from './save.js';
 import { sfx, music, carAudio, rivals, virtualDrivetrain, silence, level } from './audio.js';
 import { createCockpit } from './cockpit.js';
 import { tune } from './garage.js';
+import { buildInwood } from './inwood.js';
 import { buildParkway } from './parkway.js';
 import { buildStrip, createBox, gearbox, revLine, launch, LENGTHS } from './drag.js';
 import { createEffects, damage } from './effects.js';
@@ -79,10 +80,10 @@ const headlight = new THREE.SpotLight(0xfff1d0, 0, 110, .5, .6, 1); scene.add(he
 let lights = false, shiftUp = false, shiftDown = false;
 let track = null, trackId = -1, cars = [], player, ghost = null, record = [], state = 'menu', mode = 'race', count = 0, clock = 0, t = 0, view = 0, champ = null, finishWait = 0, banner = '', bannerT = 0, lost = 0;
 function loadTrack(i) {
-  const circuit = typeof i === 'number', sunFor = circuit ? i : String(i).startsWith('hhp') ? 1 : 0;
+  const circuit = typeof i === 'number', sunFor = circuit ? i : String(i).startsWith('hhp') || i === 'inwood' ? 1 : 0;
   if (i === trackId) { weather.setTrack(track, sunFor, save.weather); return; }
   if (track) { scene.remove(track.group); track.group.traverse(o => { o.geometry?.dispose(); for (const m of [o.material].flat()) { m?.map?.dispose(); m?.uniforms?.map?.value?.dispose?.(); m?.dispose(); } o.dispose?.(); }); }
-  track = circuit ? buildTrack(i) : i.startsWith('hhp') ? buildParkway(i === 'hhpS') : buildStrip(+i.slice(4)); trackId = i; scene.add(track.group);
+  track = circuit ? buildTrack(i) : i === 'inwood' ? buildInwood() : i.startsWith('hhp') ? buildParkway(i === 'hhpS') : buildStrip(+i.slice(4)); trackId = i; scene.add(track.group);
   weather.setTrack(track, sunFor, save.weather); envKey = ''; environment();
 }
 function grid() {
@@ -131,6 +132,7 @@ const hooks = {
     loadTrack(i); grid(); menu.hide(); state = 'count'; count = 3.99; clock = 0; record = []; finishWait = 0; lost = 0; $('hud').hidden = false; $('touch').hidden = !('ontouchstart' in window);
     camera.position.copy(player.pos).add(new V(0, 30, -30)); say('', 0);
   },
+  roam() { hooks.start('inwood', 'free'); say('DYCKMAN STREET', 2); },
   parkway(dir, free) { hooks.start('hhp' + dir, free ? 'free' : 'road'); },
   drag(i) {
     dragLength = i; hooks.start('drag' + i, 'drag');
@@ -201,6 +203,12 @@ function step(dt) {
     }
   }
   collide(cars, (a, b, k) => { if ((a === player || b === player) && k > .1) { sfx.bump(k); hurt(k, a === player ? b.pos : a.pos); } });
+  if (track.roam) {
+    if (player.bump > .08) { sfx.bump(player.bump); hurt(player.bump, player.pos.clone().add(new V(Math.sin(player.heading) * 3, 0, Math.cos(player.heading) * 3))); }
+    for (const c of cars) effects.car(c, track.def.wet, true, track.def.snow);
+    if (racing && input.hit.reset) track.recover(player);
+    return;
+  }
   if (player.bump > .08) { sfx.bump(player.bump); const s = track.samples[player.idx], off = Math.sign((player.pos.x - s.p.x) * s.side.x + (player.pos.z - s.p.z) * s.side.z); hurt(player.bump, player.pos.clone().addScaledVector(s.side, off * 3)); }
   for (const c of cars) effects.car(c, track.def.wet, c === player, track.def.snow);
   if (racing) {
@@ -211,7 +219,7 @@ function step(dt) {
     // Near the drivable exit, say how to take it.
     const way = player.branch;
     if (way && !player.exiting) { const togo = (way.from - player.idx) * track.step; if (togo > 0 && togo < 400) { banner = `EXIT ${way.exit}  ${way.name.toUpperCase()}  \u2197`; bannerT = .1; } }
-    if (player.arrived) { player.finished = clock; return finish(); }
+    if (player.arrived) return hooks.roam(); // down the ramp and into Inwood
     lost = player.exiting ? 0 : Math.sin(player.heading) * s.dir.x + Math.cos(player.heading) * s.dir.z < -.3 ? lost + dt : 0;
     if (lost > 1) { banner = 'WRONG WAY'; bannerT = .1; }
     if (input.hit.reset || lost > 5) { player.place(track, player.idx, 0); lost = 0; }
@@ -226,7 +234,6 @@ const pts6 = place => [10, 8, 6, 4, 2, 1][place - 1] || 0;
 function finish() {
   state = 'done'; $('touch').hidden = true; silence();
   const list = order(), place = list.indexOf(player) + 1, best = Math.min(...player.laps);
-  if (player.arrived) return menu.results(`EXIT ${track.branch.exit}`, `${track.branch.name}\nYou left the parkway.\nMap data \u00a9 OpenStreetMap contributors`);
   if (track.open) {
     const time = player.finished, record = !save.best[trackId] || time < save.best[trackId];
     if (record) save.best[trackId] = time;
@@ -283,6 +290,10 @@ function hud() {
     $('lap').textContent = `${(Math.min(gone, track.length) / 1609.34).toFixed(1)} / ${(track.length / 1609.34).toFixed(1)} mi\n${menu.time(clock)}\n${save.best[trackId] ? 'BEST ' + menu.time(save.best[trackId]) : ''}`;
     if (mode === 'free') $('pos').textContent = '';
   }
+  if (track.roam) {
+    const here = track.where(player.pos);
+    $('pos').textContent = ''; $('lap').textContent = `${here.name}\n${here.cross ? (here.metres < 25 ? 'at ' : 'near ') + here.cross : ''}\nINWOOD`;
+  }
   if (dragging) {
     $('lap').textContent = `${track.label}\n${menu.time(clock)}\n${save.drag[dragLength] ? 'BEST ' + menu.time(save.drag[dragLength]) : ''}`;
     const left = Math.max(0, Math.round((track.finish - player.pos.z) * 3.281));
@@ -293,7 +304,9 @@ function hud() {
   $('banner').textContent = state === 'count' ? (count > 1 ? Math.floor(count) : 'GO!') : dragging && dragMe.noteT > 0 ? dragMe.note : bannerT > 0 ? banner : '';
   const xs = track.samples.map(s => s.p.x), zs = track.samples.map(s => s.p.z), x0 = Math.min(...xs), z0 = Math.min(...zs), k = 140 / Math.max(Math.max(...xs) - x0, Math.max(...zs) - z0);
   const at = p => [150 - (p.x - x0) * k, 150 - (p.z - z0) * k];
-  $('mini').hidden = dragging; mini.clearRect(0, 0, 160, 160); mini.strokeStyle = '#fffc'; mini.lineWidth = 5; mini.beginPath();
+  $('mini').hidden = dragging; mini.clearRect(0, 0, 160, 160); mini.strokeStyle = '#fffc';
+  if (track.roam) { track.map(mini, player.pos); mini.fillStyle = '#ff3b3b'; mini.beginPath(); mini.arc(80, 80, 7, 0, 7); mini.fill(); return; }
+  mini.lineWidth = 5; mini.beginPath();
   track.samples.forEach((s, i) => mini[i ? 'lineTo' : 'moveTo'](...at(s.p))); if (!track.open) mini.closePath(); mini.stroke();
   for (const c of cars) { mini.fillStyle = c === player ? '#ff3b3b' : '#3ad1ff'; mini.beginPath(); mini.arc(...at(c.pos), c === player ? 7 : 5, 0, 7); mini.fill(); }
 }
@@ -320,7 +333,7 @@ renderer.setAnimationLoop(now => {
     let rpm = sim ? (state === 'count' ? 900 + input.gas * 4500 : sim.rpm) : virtual.rpm, gear = sim ? sim.gear : virtual.gear, shifted = sim ? (sim.shifted ? 1 : 0) : virtual.shifted;
     const redline = sim ? player.mech.redline : 7600;
     if (mode === 'drag') { gear = dragMe.gear; rpm = 1200 + 6400 * Math.min(1, state === 'count' ? dragMe.revs : dragMe.rpm); shifted = dragMe.shifted ? 1 : 0; dragMe.shifted = false; }
-    const road = track.samples[player.idx], off = Math.abs((player.pos.x - road.p.x) * road.side.x + (player.pos.z - road.p.z) * road.side.z);
+    const road = track.samples[player.idx], off = track.roam ? 0 : Math.abs((player.pos.x - road.p.x) * road.side.x + (player.pos.z - road.p.z) * road.side.z);
     const brake = state === 'race' ? input.brake : 0, turning = Math.abs(player.steer) * Math.min(1, speed / 45);
     const slip = sim ? Math.max(0, sim.slip - .09) * 3.5 : Math.min(1, player.skid * 6 + Math.max(0, turning - .72) * 1.8);
     carAudio(dt, { rpm, redline, gas, brake, speed, slip, kind: CARS[save.car].voice, inside: view === 4, slope: road.slope, shifted,

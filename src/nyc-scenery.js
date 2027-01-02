@@ -65,17 +65,17 @@ export function createScenery({ group, rnd, canvasTex, clear, height }) {
     shop: std({ map: shop, vertexColors: true }), roof: std({ vertexColors: true, roughness: .95 }), trim: std({ vertexColors: true }) };
 
   // Walls are merged per stretch of city so that only the nearby ones are drawn.
-  const buildings = () => {
+  const buildings = (list = BUILDINGS) => {
     const chunks = new Map(), towers = [];
     const bucket = (z, kind) => { const k = kind + Math.floor(z / 600); if (!chunks.has(k)) chunks.set(k, { kind, pos: [], uv: [], col: [] }); return chunks.get(k); };
     const wall = (b, a, c, y0, y1, u0, u1, v0, v1, shade) => {
       for (const [p, y, u, v] of [[a, y0, u0, v0], [c, y0, u1, v0], [a, y1, u0, v1], [c, y0, u1, v0], [c, y1, u1, v1], [a, y1, u0, v1]]) { b.pos.push(p[0], y, p[1]); b.uv.push(u, v); b.col.push(shade.r, shade.g, shade.b); }
     };
-    for (const [tall, flat] of BUILDINGS) {
+    for (const [tall, flat, style] of list) {
       const ring = points(flat);
       if (ring.some(([x, z], i) => { const [nx, nz] = ring[(i + 1) % ring.length]; return !clear(x, z, 1) || !clear((x + nx) / 2, (z + nz) / 2, 1); })) continue;
       const cx = ring.reduce((a, p) => a + p[0], 0) / ring.length, cz = ring.reduce((a, p) => a + p[1], 0) / ring.length;
-      const r = rnd(), kind = tall > 55 ? (r < .5 ? 'glass' : 'concrete') : tall > 30 ? (r < .4 ? 'brick' : r < .65 ? 'tan' : r < .85 ? 'stone' : 'concrete') : r < .6 ? 'brick' : r < .8 ? 'tan' : 'stone';
+      const r = rnd(), kind = style ? style : tall > 55 ? (r < .5 ? 'glass' : 'concrete') : tall > 30 ? (r < .4 ? 'brick' : r < .65 ? 'tan' : r < .85 ? 'stone' : 'concrete') : r < .6 ? 'brick' : r < .8 ? 'tan' : 'stone';
       const tint = new THREE.Color().setScalar(.82 + rnd() * .28), base = height(cz) > 4 ? 0 : -.5, floors = Math.max(1, Math.round(tall / FLOOR));
       const b = bucket(cz, kind), ground = bucket(cz, 'shop'), trim = bucket(cz, 'trim'), lip = new THREE.Color(kind === 'brick' || kind === 'tan' ? 0xd6ccb8 : 0x8f9094);
       let u = 0;

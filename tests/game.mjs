@@ -164,12 +164,30 @@ await step('free drive can leave the parkway at Dyckman Street', async () => {
     return { arrived: P.arrived, bumps, seconds: k / 60 };
   });
   assert.ok(r.arrived, `the ramp reaches Dyckman Street (${JSON.stringify(r)})`);
-  await wait(() => apex.state === 'done');
-  assert.match(await page.locator('#menu').innerText(), /Dyckman Street/);
+  await wait(() => apex.track.roam);
   await quit();
   await run(() => apex.hooks.parkway('N')); await racing();
   assert.ok(await run(() => !apex.player.branch), 'races stay on the parkway');
   await quit();
+});
+await step('Inwood free roam: real streets, kerbs hold the car, turns at corners', async () => {
+  await button('Inwood Free Roam'); await racing();
+  await page.waitForTimeout(500);
+  assert.match(await page.locator('#lap').innerText(), /Dyckman St/);
+  const r = await run(() => {
+    const T = apex.track, P = apex.player, start = P.pos.clone(), seen = new Set();
+    // Drive hard in every direction: the car must stay on a street.
+    let off = 0;
+    for (let k = 0; k < 7200; k++) {
+      P.update(1 / 60, T, { steer: Math.sin(k / 97) + Math.sin(k / 31) * .4, gas: P.v < 16 ? 1 : 0, brake: 0 }, k / 60);
+      if (k % 600 === 599 && Math.abs(P.v) < 2) { P.heading += Math.PI; }
+      if (k % 20 === 0) { seen.add(T.where(P.pos).name); const q = P.pos.clone(); T.recover(P); off = Math.max(off, Math.hypot(P.pos.x - q.x, P.pos.z - q.z)); P.pos.copy(q); }
+    }
+    return { off, moved: P.pos.distanceTo(start), streets: [...seen], finite: Number.isFinite(P.pos.x + P.pos.z) };
+  });
+  assert.ok(r.finite && r.off < 20, `stays on the streets (${JSON.stringify(r)})`);
+  await quit();
+  await run(() => apex.hooks.start(1, 'race')); await racing(); await quit();
 });
 await step('every weather and graphics setting renders', async () => {
   for (const [weather, quality] of [['Rain', 'High'], ['Snow', 'Medium'], ['Clear', 'Low'], ['Dynamic', 'Low'], ['Track', 'Low']]) {

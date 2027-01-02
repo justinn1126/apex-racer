@@ -1,5 +1,12 @@
 # Changelog
 
+## Inwood free roam
+- New menu entry "Inwood Free Roam": drive the mapped streets of Inwood and turn at any corner.
+- Buildings with their recorded heights, street-name signs, traffic lights, the elevated 1 train, parks, subway entrances.
+- Names of shops, restaurants, schools and churches on the building fronts.
+- The Dyckman Street exit on the parkway now leads into Inwood.
+- Map data (c) OpenStreetMap contributors. Estimated: most road widths, building materials and storefronts; the ground is flat.
+
 ## 2027-01-01: Drive off at Dyckman Street
 - In northbound Free Drive, Exit 17 can be taken down the mapped ramp to Dyckman Street.
 

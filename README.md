@@ -23,5 +23,9 @@ Settings, Weather: Track, Dynamic, Clear, Rain or Snow. Rain darkens the road, f
 ## Drag racing
 1/8, 1/4, 1/2 and 1 mile against one rival, with a starting tree, launch revs, shift timing (E, RB or SHIFT), trap speed, reaction time and best times.
 
+## Inwood Free Roam
+
+Drive the mapped streets of Inwood from the main menu, or take the Dyckman Street exit from the parkway (northbound Free Drive). Street layout, building heights and place names come from OpenStreetMap; rebuild the data with `python3 tools/build-inwood.py inwood-map.json inwood-names.json`.
+
 ## Henry Hudson Parkway
 The real route in both directions at 1:1 length (about 12 miles, from near West 53rd Street to the Bronx), as a race or free drive. The road shape comes from OpenStreetMap: map data © OpenStreetMap contributors, available under the [ODbL](https://www.openstreetmap.org/copyright). `src/hhp-data.js` is derived from it and carries the same licence. Heights, scenery and landmarks are approximations; road width is widened for racing.

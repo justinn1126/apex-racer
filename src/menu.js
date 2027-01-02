@@ -29,7 +29,7 @@ export const menu = {
   },
   main() {
     show('APEX RACER', `Championship points: ${save.points}`, [
-      ['Championship', go(() => hooks.championship())], ['Quick Race', go(menu.tracks)], ['Drag Race', go(menu.drag)], ['Henry Hudson Parkway', go(menu.parkway)], ['Time Trial', go(() => menu.tracks(true))],
+      ['Championship', go(() => hooks.championship())], ['Quick Race', go(menu.tracks)], ['Drag Race', go(menu.drag)], ['Henry Hudson Parkway', go(menu.parkway)], ['Inwood Free Roam', go(() => hooks.roam())], ['Time Trial', go(() => menu.tracks(true))],
       ['Garage', go(menu.garage)], ['Tuning', go(menu.tuning)], ['Settings', go(() => menu.settings(menu.main))], ['How to Play', go(menu.help)]]);
   },
   tracks(trial) {

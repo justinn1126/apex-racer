@@ -93,7 +93,7 @@ export class Car {
     const s = track.samples[this.idx], off = Math.abs((this.pos.x - s.p.x) * s.side.x + (this.pos.z - s.p.z) * s.side.z);
     this.steer += (c.steer - this.steer) * Math.min(1, dt * (Math.abs(c.steer) < Math.abs(this.steer) ? 10 : 6));
     this.boosting = c.nitro && this.nitro > .02 && this.v > 5;
-    simulate(dt, this, this.sim, this.mech, this.setup, { wet: track.def.wet, snow: track.def.snow || 0, grass: off > HALF + 1.4, slope: s.slope }, { ...c, steer: this.steer, handbrake: c.drift, nitro: this.boosting }, this.aids);
+    simulate(dt, this, this.sim, this.mech, this.setup, { wet: track.def.wet, snow: track.def.snow || 0, grass: !track.roam && off > HALF + 1.4, slope: s.slope }, { ...c, steer: this.steer, handbrake: c.drift, nitro: this.boosting }, this.aids);
     this.nitro = Math.max(0, Math.min(1, this.nitro + (this.boosting ? -.32 * (this.spec.drain || 1) : this.sim.slip > .15 ? .18 : .025) * dt));
     const fx = Math.sin(this.heading), fz = Math.cos(this.heading);
     this.pos.x += (fx * this.v + fz * this.lat) * dt; this.pos.z += (fz * this.v - fx * this.lat) * dt;
@@ -102,6 +102,10 @@ export class Car {
   }
   // Road lookup, barriers and visuals shared by both handling models.
   settle(dt, track, c, t, a, skid, lean) {
+    if (track.roam) { // open streets: no laps or progress, only kerbs and columns to respect
+      this.bump = track.confine(this); this.pos.y = 0; this.skid = skid;
+      return this.pose(dt, c, t, a, lean, 0);
+    }
     // Find the nearest stretch of road, searching only around the last one.
     let best = this.idx, bd = Infinity;
     for (let k = -8; k <= 14; k++) { const i = wrap(track, this.idx + k), d = (track.samples[i].p.x - this.pos.x) ** 2 + (track.samples[i].p.z - this.pos.z) ** 2; if (d < bd) { bd = d; best = i; } }
@@ -133,9 +137,12 @@ export class Car {
     this.pos.y = ramp ? ramp.p.y : s.p.y + s.slope * along;
     this.progress = this.lap * n + best + along / track.step;
     this.skid = skid;
-    // Visuals
+    this.pose(dt, c, t, a, lean, -Math.atan(s.slope) * Math.cos(this.heading - Math.atan2(s.dir.x, s.dir.z)));
+  }
+  // Puts the model where the physics says it is.
+  pose(dt, c, t, a, lean, pitch) {
     const m = this.mesh, u = m.userData;
-    m.position.copy(this.pos); m.rotation.set(-Math.atan(s.slope) * Math.cos(this.heading - Math.atan2(s.dir.x, s.dir.z)), this.heading + this.lat * .02, 0, 'YXZ');
+    m.position.copy(this.pos); m.rotation.set(pitch, this.heading + this.lat * .02, 0, 'YXZ');
     u.body.rotation.set(-a * .0022, 0, lean); u.body.position.y = (u.ride || 0) + Math.sin(t * 34 + this.wobble) * this.v * .00018;
     u.wheels.forEach((w, i) => { w.spin.rotation.x += this.v * dt / .44; if (i < 2) w.pivot.rotation.y = -this.steer * .4; });
     u.tail.emissiveIntensity = c.brake ? 5 : .8;
